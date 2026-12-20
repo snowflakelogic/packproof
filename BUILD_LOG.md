@@ -1,0 +1,67 @@
+# PackProof build log
+
+## 20 December 2026 · Phase 1
+
+### Problem and users
+
+A packaging team can spend days reviewing a label and still send the wrong revision to print. A designer needs to know what to fix and where. A reviewer needs the relevant rule, the evidence and the decision history. The print vendor needs a single version that has passed every required human review.
+
+This first milestone establishes the connection between the web client and API. It does not yet decide whether any artwork is printable.
+
+### How the current system works
+
+```text
+React status page
+    │  TanStack Query requests GET /api/health
+    ▼
+Vite development proxy
+    │  GET /health
+    ▼
+Uvicorn → FastAPI → Pydantic response
+    │  HTTP 200 with {"status":"ok"}
+    ▼
+Browser validates the response and shows status or retry
+```
+
+The planned artwork path is separate from this liveness check.
+
+```text
+Authenticated upload → private file + version record
+                              ↓
+          Multimodal extraction + OCR locations
+                              ↓
+      Product match → rule checks → findings and evidence
+                              ↓
+              Human review → decision history → report
+```
+
+### Decisions and assumptions
+
+- **One backend and one shared client.** Separate services would add more deployments and network failure points. A modular API keeps workflow transactions together and gives all roles one place to see the same version. The API will enforce permissions.
+- **Model observations and deterministic checks.** A model can read varied layouts and help interpret paraphrases. Exact prices, quantities, ingredient order and permitted state transitions should be reproducible in Python. OCR geometry can support highlights and size comparisons. Low-confidence evidence needs explicit review. Only the required human approvals can authorize printing.
+- **Local proxy.** The browser can use a relative route in development without permissive cross-origin settings. A production host will need a matching route or an explicitly configured API origin.
+- **Separate liveness from readiness.** An API process can respond even when a database or model is unavailable. The first endpoint checks the process alone.
+- **Submission scope.** Treat the revised example as a version-history case. The eventual batch export covers the twelve original artworks. No placeholder findings have been generated.
+
+### Cases and verification
+
+- Reviewed all eight product records and thirteen two-panel images locally. Quoted commas inside CSV cells, wrapped text, repeated quantities, tiny print and different address types need explicit handling. These are observations for future tests.
+- The client handles initial loading, a valid response, a failed request and manual retry. A five-second timeout bounds each request. A successful HTTP status with an unexpected body, including an HTML fallback, fails the check.
+- Verified Python dependency consistency, Ruff lint and formatting, one Pytest contract test and an independent HTTP 200 from a running Uvicorn server.
+- Verified a clean npm install, ESLint, Prettier, four Vitest cases and the TypeScript/Vite production build. One Playwright test in Chrome simulated an outage, restored access and confirmed the real response through the proxy.
+
+### What failed and where AI assistance needed correction
+
+The initial AI-generated API test used FastAPI's TestClient with HTTPX. The installed Starlette version raised a deprecation warning. Switching to HTTPX's asynchronous ASGI transport kept the contract test warning-free without another client dependency.
+
+The first AI-generated browser test intercepted only one request. The page was already online when the assertion expected an outage. The corrected test holds all health requests at HTTP 503 until the error appears, removes the interception and verifies the status code, response body and visible recovery after retry.
+
+### Limitations and next work
+
+There is no persistent catalogue, identity, storage, extraction, validation, review workflow, audit trail, CSV output or deployment yet. The production bundle was built locally. Hosted routing, unseen inputs and reviewer access remain untested.
+
+Next, create a PostgreSQL migration and an idempotent product importer. Test ordered ingredients, quoted values, invalid rows and a repeated import before matching artwork to those records. Then add authenticated version storage and work through checks and human decisions.
+
+### Running cost
+
+The local health check costs **$0 in external API calls per run**. No model calls, paid services or hosting resources were used. Hosting spend so far is **$0**. Measure requests, token usage, retries and storage on real test runs before estimating the cost per artwork. Keep services within free quotas with billing disabled.
