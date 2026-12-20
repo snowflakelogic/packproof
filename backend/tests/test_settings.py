@@ -1,7 +1,17 @@
 import pytest
 from pydantic import ValidationError
 
-from app.settings import Settings
+from app.settings import ExtractionSettings, Settings
+
+
+def test_extraction_config_is_server_only():
+    config = ExtractionSettings(
+        _env_file=None, gemini_api_key="private-test", tesseract_cmd="test-path"
+    )
+    assert "private-test" not in repr(config)
+    assert config.tesseract_cmd == "test-path"
+    with pytest.raises(ValidationError):
+        ExtractionSettings(_env_file=None, gemini_model="https://example.invalid")
 
 
 def settings(mode):

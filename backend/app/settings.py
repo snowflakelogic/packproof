@@ -34,6 +34,15 @@ class StorageSettings(AdminSettings):
     model_config = SettingsConfigDict(env_ignore_empty=True)
 
 
+class ExtractionSettings(Environment):
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+    gemini_api_key: SecretStr | None = Field(default=None, repr=False)
+    gemini_model: str = Field(
+        default="gemini-3.1-flash-lite", pattern=r"^gemini-[a-z0-9.-]{1,64}$"
+    )
+    tesseract_cmd: str | None = None
+
+
 class Settings(Environment):
     db_host: str = Field(min_length=1, repr=False)
     db_port: int = Field(ge=1, le=65535)

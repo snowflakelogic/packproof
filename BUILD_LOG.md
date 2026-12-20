@@ -179,3 +179,9 @@ A direct browser upload would save an API transfer, but server-side inspection k
 Library filtering runs in the browser for this small dataset. A larger library will need server-side search and paging. Signed links work for anyone holding them until expiry. Interrupted writes may need manual reconciliation. Public signup at the Auth provider still needs to be disabled before external sharing. The app currently runs locally with hosted persistence. The next step is to extract text, structured fields and evidence for each immutable version, flag uncertain readings, then apply deterministic packaging rules in a later phase.
 
 The two source objects occupy 216,873 bytes together. Estimated incremental API and storage spend for this run is $0 within existing free allowances. No model calls, paid resources or billing changes.
+
+## Phase 5 · Reading the artwork
+
+The goal is to show what a reviewer can actually see, including typos and ambiguous readings. The model gets a fictional image and transcription instructions. It gets no reference catalogue, credentials in the prompt or tools for taking actions. The Python 3.14 environment accepted binary wheels for the Google Gen AI SDK, pytesseract, headless OpenCV, NumPy and RapidFuzz. Tesseract 5.4 with English was already installed.
+
+The API listed the stable gemini-3.1-flash-lite model. [Google's pricing table](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) lists free-tier input and output. A real structured image probe read the visible price on A01 correctly (1,106 total tokens). The first dependency check used an unsupported uv add flag. I switched to uv pip install --dry-run with the project constraints before changing the lock.
