@@ -5,6 +5,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5173',
     channel: process.env.PLAYWRIGHT_CHANNEL,
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
   },
   webServer: [
     {
@@ -16,6 +19,13 @@ export default defineConfig({
     {
       command: 'npm run dev -- --host 127.0.0.1 --port 5173 --strictPort',
       url: 'http://127.0.0.1:5173',
+      env:
+        process.env.LIVE_CATALOG === '1'
+          ? {}
+          : {
+              VITE_SUPABASE_URL: 'https://example.invalid',
+              VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+            },
     },
   ],
 })

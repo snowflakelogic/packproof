@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 import type { Product } from '../src/api'
+import { fakeSession, liveSignIn } from './session'
 
 const path = '**/api/v1/products'
 
 test('shows pending, failure, retry and empty catalogue states', async ({
   page,
 }) => {
+  await fakeSession(page)
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
     release = resolve
@@ -32,6 +34,7 @@ test('recovers from a failed detail lookup on a small screen', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
+  await fakeSession(page)
   const product = {
     product_code: 'TEST',
     product_name: 'Example cream',
@@ -81,8 +84,9 @@ test('displays the seeded database and ordered product details', async ({
     'Requires a privately seeded database',
   )
   test.setTimeout(60000)
+  await liveSignIn(page)
   const response = page.waitForResponse(path)
-  await page.goto('/')
+  await page.reload()
   const result = await response
   expect(result.status()).toBe(200)
   const products: Product[] = await result.json()
@@ -109,4 +113,15 @@ test('displays the seeded database and ordered product details', async ({
       detail.approved_claims.map((c: { claim: string }) => c.claim),
     )
   }
+  const signedOut = page.waitForResponse('**/auth/v1/logout*')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  expect((await signedOut).ok()).toBe(true)
+  await expect(page).toHaveURL(/\/login$/)
+  expect(
+    await page.evaluate(
+      () => localStorage.getItem('packproof.session') === null,
+    ),
+  ).toBe(true)
+  await page.goto('/products')
+  await expect(page).toHaveURL(/\/login$/)
 })

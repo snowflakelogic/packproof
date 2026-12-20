@@ -8,6 +8,18 @@ body {
 }
 
 @layer components {
+  .proof-grid {
+    background-color: #e1eee5;
+    background-image: radial-gradient(#b6cebf 0.9px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .login-field {
+    @apply w-full rounded-lg border border-[#bdcfc7] py-3 pr-4 pl-11 outline-none focus:border-[#205c50] focus:ring-2 focus:ring-[#cfe4d9];
+  }
+  .input-icon {
+    @apply pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[#526961];
+  }
+
   .product-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

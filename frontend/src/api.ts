@@ -1,3 +1,5 @@
+import { authorizedGet } from './session'
+
 export const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(
   /\/$/,
   '',
@@ -18,11 +20,7 @@ interface ProductDetail extends Product {
 }
 
 async function request(path: string, signal: AbortSignal) {
-  const response = await fetch(`${baseUrl}/v1/products${path}`, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-  })
-  if (!response.ok) throw new Error('Catalogue request failed')
-  return response.json()
+  return authorizedGet(`${baseUrl}/v1/products${path}`, signal)
 }
 
 export async function getProducts(signal: AbortSignal): Promise<Product[]> {

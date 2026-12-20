@@ -121,3 +121,17 @@ An administrator runs a local command that generates six independent passwords a
 FastAPI verifies the project signature with PyJWT and the configured Supabase JWKS. It checks ES256, issuer, authenticated audience, expiry, session ID and subject before loading an active profile and role. Role hints in requests or editable metadata do not affect the lookup. The catalogue and identity routes require access. Both health probes remain public.
 
 The first live run intermittently returned 401 immediately after login. A diagnostic measured the signed issue time about 82 milliseconds ahead of the local clock. I added two seconds of clock tolerance and explicitly retained strict expiration. A regression test accepts a slightly future issue time and rejects a token expiring now. All six real accounts then passed on the first attempt, including role and catalogue checks. A wrong password was rejected. Negative token and role tests used ephemeral local signing keys and isolated databases.
+
+### Shared sign-in and verification
+
+```text
+React sign-in → Supabase Auth → browser session
+    ↓ access token
+FastAPI → verify project signature and claims → active profile + role
+    ↓
+Identity and catalogue → shared workspace with role-aware navigation
+```
+
+The browser uses the official Supabase client for password sign-in, session storage and refresh. It clears private query data on account changes and checks that a 401 belongs to the current token before signing out. A production build warning identified a large shared bundle. Splitting the Supabase dependency into a separate bundle brought each below the warning threshold.
+
+57 backend tests, 10 frontend unit tests and 8 browser tests passed. The live Chrome case signed in as a designer, refreshed the page, opened all eight products, checked both ordered lists, signed out and verified that a protected route redirected to login. Other browser cases used simulated identity responses or the public health endpoint. No live credential traces or screenshots were recorded.
