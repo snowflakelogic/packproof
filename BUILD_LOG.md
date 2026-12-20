@@ -105,3 +105,9 @@ A clean archive of the tracked backend served the eight products using environme
 The app has no user authentication yet. Keep it private until verified identities and server-side permissions are implemented. Artwork uploads, automated checks, approval decisions, reports and live app deployment are pending.
 
 Estimated additional spend for this phase is $0 on the provisioned free tier. No billing was enabled, no paid service was requested and no model calls were made by the application. Database storage and reads consume the project's existing quota.
+
+## 20 December 2026 · Phase 3
+
+### Identity schema
+
+The second migration adds profiles and one role mapping per Supabase user ID. The profile can be deactivated independently of Auth. A database constraint limits the mapping to six application roles. The schema stays separate from managed Auth tables. RLS and revoked client grants were verified on all six PackProof tables after migration. All eight products remained present.

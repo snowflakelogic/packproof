@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 
-class Settings(BaseSettings):
+class Environment(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[1] / ".env",
         env_file_encoding="utf-8-sig",
@@ -14,6 +14,22 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
+
+class AuthSettings(Environment):
+    supabase_url: str = Field(
+        pattern=r"^https://[a-z0-9-]+\.supabase\.co/?$", repr=False
+    )
+
+    @property
+    def issuer(self) -> str:
+        return self.supabase_url.rstrip("/") + "/auth/v1"
+
+
+class AdminSettings(AuthSettings):
+    supabase_secret_key: SecretStr = Field(min_length=1)
+
+
+class Settings(Environment):
     db_host: str = Field(min_length=1, repr=False)
     db_port: int = Field(ge=1, le=65535)
     db_name: str = Field(min_length=1, repr=False)

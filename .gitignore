@@ -4,6 +4,8 @@ product_master.csv
 /backend/seeds/
 AGENTS.md
 /.project/
+demo-credentials*.json
+/backend/.private/
 .codex/
 .agents/
 .aws/

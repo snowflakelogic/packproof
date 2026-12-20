@@ -1,9 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    Enum,
     ForeignKey,
     MetaData,
     Numeric,
@@ -73,3 +76,42 @@ class ApprovedClaim(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), primary_key=True)
     position: Mapped[int] = mapped_column(primary_key=True)
     claim: Mapped[str]
+
+
+class Role(StrEnum):
+    DESIGNER = "designer"
+    DESIGN_LEAD = "design_lead"
+    BRAND_MANAGER = "brand_manager"
+    REGULATORY = "regulatory"
+    QUALITY = "quality"
+    PRINT_VENDOR = "print_vendor"
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+
+    # Immutable Supabase Auth subject. No application writes to auth.users.
+    user_id: Mapped[UUID] = mapped_column(primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(100))
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class UserRole(Base):
+    __tablename__ = "user_roles"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("profiles.user_id"), primary_key=True
+    )
+    role: Mapped[Role] = mapped_column(
+        Enum(
+            Role,
+            values_callable=lambda roles: [r.value for r in roles],
+            name="valid_role",
+            native_enum=False,
+            create_constraint=True,
+            validate_strings=True,
+        )
+    )
