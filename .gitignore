@@ -1,0 +1,59 @@
+# Assignment and private workspace
+/challenge/
+AGENTS.md
+/.project/
+.codex/
+.agents/
+.aws/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.local
+.npmrc
+credentials*.json
+service-account*.json
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.uv-cache/
+.coverage*
+htmlcov/
+
+# Frontend and generated files
+node_modules/
+.npm/
+.vite/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+*.log
+.cache/
+
+# Local state
+*.db
+*.db-*
+*.sqlite*
+uploads/
+tmp/
+temp/
