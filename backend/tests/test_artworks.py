@@ -1,5 +1,5 @@
+import asyncio
 import hashlib
-from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from threading import Barrier
 from uuid import uuid4
@@ -7,7 +7,6 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.exc import OperationalError
@@ -57,7 +56,7 @@ class Bucket:
 
 
 @pytest.fixture
-def workspace(tmp_path, master, monkeypatch):
+async def workspace(tmp_path, master, monkeypatch):
     db = create_engine(
         "sqlite:///" + (tmp_path / "race.db").as_posix(),
         execution_options={"schema_translate_map": {"packproof": None}},
@@ -78,27 +77,30 @@ def workspace(tmp_path, master, monkeypatch):
     bucket = Bucket()
     monkeypatch.setitem(app.dependency_overrides, verify_identity, lambda: identity)
     monkeypatch.setitem(app.dependency_overrides, get_storage, lambda: bucket)
-    with TestClient(app) as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
         yield client, bucket, db, identity.user_id
     db.dispose()
 
 
-def create(client, file=FILE, code="T1"):
-    return client.post(ROOT, files={"file": file}, data={"product_code": code})
+async def create(client, file=FILE, code="T1"):
+    return await client.post(ROOT, files={"file": file}, data={"product_code": code})
 
 
-def revise(client, path, number=1):
-    return client.post(
+async def revise(client, path, number=1):
+    return await client.post(
         path + "/versions",
         files={"file": ("new.JPEG", JPEG, "image/jpeg")},
         data={"base_version": number},
     )
 
 
-def test_versions(workspace):
+@pytest.mark.anyio
+async def test_versions(workspace):
     client, bucket, _, uid = workspace
-    assert client.get(ROOT).json() == []
-    result = create(client)
+    assert (await client.get(ROOT)).json() == []
+    result = await create(client)
     assert result.status_code == 201
     original = result.json()
     assert original["uploader_id"] == str(uid)
@@ -110,20 +112,20 @@ def test_versions(workspace):
     assert (original["width"], original["height"]) == (32, 21)
     assert "object_path" not in original
     path = ROOT + "/" + original["artwork_id"]
-    second = revise(client, path)
+    second = await revise(client, path)
     assert second.status_code == 201
     assert second.json()["version_number"] == 2
-    assert revise(client, path).status_code == 409
-    row = client.get(path).json()
+    assert (await revise(client, path)).status_code == 409
+    row = (await client.get(path)).json()
     assert row["product_code"] == "T1"
     assert row["current_version"] == second.json()
-    assert client.get(ROOT).json() == [row]
-    assert client.get(path + "/versions").json() == [second.json(), original]
+    assert (await client.get(ROOT)).json() == [row]
+    assert (await client.get(path + "/versions")).json() == [second.json(), original]
     version = path + "/versions/" + original["id"]
-    assert client.get(version).json() == original
+    assert (await client.get(version)).json() == original
     assert list(bucket.objects.values()) == [PNG, JPEG]
     assert all("pack" not in key and "new" not in key for key in bucket.objects)
-    link = client.get(version + "/preview")
+    link = await client.get(version + "/preview")
     assert link.status_code == 200 and link.json()["expires_in"] == 60
     assert "no-store" in link.headers["cache-control"]
     assert next(iter(bucket.objects)) in link.json()["url"]
@@ -134,10 +136,10 @@ def test_versions(workspace):
         wrong + "/versions/" + original["id"] + "/preview",
         path + "/versions/" + str(uuid4()),
     ]:
-        assert client.get(route).status_code == 404
-    assert revise(client, wrong).status_code == 404
+        assert (await client.get(route)).status_code == 404
+    assert (await revise(client, wrong)).status_code == 404
     bucket.objects.clear()
-    assert client.get(version + "/preview").status_code == 404
+    assert (await client.get(version + "/preview")).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -171,63 +173,124 @@ def test_versions(workspace):
         "request",
     ],
 )
-def test_invalid(workspace, file, status):
+@pytest.mark.anyio
+async def test_invalid(workspace, file, status):
     client, bucket, _, _ = workspace
-    assert create(client, file).status_code == status
+    assert (await create(client, file)).status_code == status
     assert not bucket.objects
 
 
-def test_inputs_and_access(workspace, monkeypatch):
+@pytest.mark.anyio
+async def test_inputs_and_access(workspace, monkeypatch):
     client, bucket, db, uid = workspace
-    assert create(client, code="missing").status_code == 404
-    assert client.post(ROOT, data={"product_code": "T1"}).status_code == 422
-    path = ROOT + "/" + create(client).json()["artwork_id"]
+    assert (await create(client, code="missing")).status_code == 404
+    assert (await client.post(ROOT, data={"product_code": "T1"})).status_code == 422
+    path = ROOT + "/" + (await create(client)).json()["artwork_id"]
     for role in Role:
         if role == Role.DESIGNER:
             continue
         with Session(db) as session, session.begin():
             session.get(UserRole, uid).role = role
-        assert create(client).status_code == 403
-        assert revise(client, path).status_code == 403
-        assert client.get(path).status_code == 200
+        assert (await create(client)).status_code == 403
+        assert (await revise(client, path)).status_code == 403
+        assert (await client.get(path)).status_code == 200
     monkeypatch.delitem(app.dependency_overrides, verify_identity)
-    assert create(client).status_code == 401
-    assert client.get(ROOT).status_code == 401
+    assert (await create(client)).status_code == 401
+    assert (await client.get(ROOT)).status_code == 401
     assert (
-        client.get(path + "/versions/" + str(uuid4()) + "/preview").status_code == 401
-    )
+        await client.get(path + "/versions/" + str(uuid4()) + "/preview")
+    ).status_code == 401
     assert len(bucket.objects) == 1
 
 
-def test_racing_revisions(workspace):
+@pytest.mark.anyio
+async def test_racing_revisions(workspace):
     client, bucket, _, _ = workspace
-    path = ROOT + "/" + create(client).json()["artwork_id"]
+    path = ROOT + "/" + (await create(client)).json()["artwork_id"]
     bucket.barrier = Barrier(2)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda _: revise(client, path).status_code, range(2)))
-    assert sorted(results) == [201, 409]
+    results = await asyncio.gather(revise(client, path), revise(client, path))
+    assert sorted(r.status_code for r in results) == [201, 409]
     assert len(bucket.objects) == 2
-    assert [v["version_number"] for v in client.get(path + "/versions").json()] == [
+    assert [
+        v["version_number"] for v in (await client.get(path + "/versions")).json()
+    ] == [
         2,
         1,
     ]
 
 
-def test_storage_down(workspace, monkeypatch):
+@pytest.mark.anyio
+async def test_storage_down(workspace, monkeypatch):
     client, bucket, _, _ = workspace
 
     def offline(*args):
         raise HTTPException(503, "Storage unavailable")
 
     monkeypatch.setattr(bucket, "upload", offline)
-    assert create(client).status_code == 503
-    assert client.get(ROOT).json() == []
+    assert (await create(client)).status_code == 503
+    assert (await client.get(ROOT)).json() == []
+
+
+@pytest.mark.anyio
+async def test_access_revoked_while_uploading(workspace, monkeypatch):
+    client, bucket, db, uid = workspace
+    upload = bucket.upload
+
+    def revoke(path, data, mime):
+        upload(path, data, mime)
+        with Session(db) as session, session.begin():
+            session.get(Profile, uid).active = False
+
+    monkeypatch.setattr(bucket, "upload", revoke)
+    assert (await create(client)).status_code == 403
+    assert not bucket.objects
+    with Session(db) as session:
+        assert session.scalar(select(Artwork)) is None
+
+
+@pytest.mark.anyio
+async def test_first_version_failure_rolls_back_parent(workspace):
+    client, bucket, db, _ = workspace
+
+    @event.listens_for(db, "before_cursor_execute")
+    def fail_child(conn, cursor, sql, *args):
+        if sql.startswith("INSERT") and "artwork_versions" in sql:
+            raise OperationalError("private", {}, Exception("secret"))
+
+    assert (await create(client)).status_code == 503
+    assert not bucket.objects
+    with Session(db) as session:
+        assert session.scalar(select(Artwork)) is None
+
+
+@pytest.mark.anyio
+async def test_chunked_request_limit(workspace):
+    client, bucket, _, _ = workspace
+    header = (
+        b'--files\r\nContent-Disposition: form-data; name="file"; filename="a.png"'
+        b"\r\nContent-Type: image/png\r\n\r\n"
+    )
+
+    async def chunks():
+        yield header
+        for _ in range(11):
+            yield b"x" * (1024 * 1024)
+        yield b"\r\n--files--\r\n"
+
+    result = await client.post(
+        ROOT,
+        content=chunks(),
+        headers={"content-type": "multipart/form-data; boundary=files"},
+    )
+    assert result.status_code == 413
+    assert not bucket.objects
 
 
 @pytest.mark.parametrize("failure", ["insert", "commit"])
-def test_database_down(workspace, failure):
+@pytest.mark.anyio
+async def test_database_down(workspace, failure):
     client, bucket, db, _ = workspace
-    path = ROOT + "/" + create(client).json()["artwork_id"]
+    path = ROOT + "/" + (await create(client)).json()["artwork_id"]
 
     def fail(*args):
         raise OperationalError("private", {}, Exception("secret"))
@@ -240,14 +303,14 @@ def test_database_down(workspace, failure):
                 fail()
     else:
         event.listen(db, "commit", fail)
-    response = revise(client, path)
+    response = await revise(client, path)
     assert response.status_code == 503 and "secret" not in response.text
     assert list(bucket.objects.values()) == (
         [PNG] if failure == "insert" else [PNG, JPEG]
     )
     with Session(db) as session:
         assert session.scalar(select(Artwork)) is not None
-    assert len(client.get(path + "/versions").json()) == 1
+    assert len((await client.get(path + "/versions")).json()) == 1
 
 
 def test_storage_contract(monkeypatch):
@@ -292,3 +355,24 @@ def test_storage_contract(monkeypatch):
     with pytest.raises(HTTPException) as error:
         storage.upload("a/b.png", PNG, "image/png")
     assert error.value.status_code == 503
+
+
+def test_storage_cleanup_is_scoped_and_sanitized(monkeypatch, caplog):
+    storage = Storage(
+        StorageSettings(
+            _env_file=None,
+            supabase_url="https://test.supabase.co",
+            supabase_secret_key="synthetic",
+            supabase_storage_bucket="artworks",
+        )
+    )
+
+    def reject(method, route, **kwargs):
+        assert (method, route) == ("DELETE", "object/artworks")
+        assert kwargs == {"json": {"prefixes": ["parent/new.png"]}}
+        return httpx.Response(500, text="confidential")
+
+    monkeypatch.setattr(storage, "request", reject)
+    storage.discard("parent/new.png")
+    assert "parent/new.png" in caplog.text
+    assert "confidential" not in caplog.text
