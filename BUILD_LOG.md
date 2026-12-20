@@ -65,3 +65,11 @@ Next, create a PostgreSQL migration and an idempotent product importer. Test ord
 ### Running cost
 
 The local health check costs **$0 in external API calls per run**. No model calls, paid services or hosting resources were used. Hosting spend so far is **$0**. Measure requests, token usage, retries and storage on real test runs before estimating the cost per artwork. Keep services within free quotas with billing disabled.
+
+## 20 December 2026 · Phase 2
+
+### Database boundary
+
+The first migration creates a separate PostgreSQL schema for the catalogue and Alembic history. This keeps application tables out of the default public schema. Direct Supabase client grants are revoked and row-level security is enabled. An owner connection can bypass row policies, so the API uses read-only transactions. Identity and role checks remain future work.
+
+A preflight verified TLS on the session pooler and an unused schema. After migration, Alembic reported no schema differences. Read-only queries confirmed RLS on all four tables and no schema or table privileges for the three Supabase client roles. The API pool allows two connections per process with no overflow to limit idle sessions.
