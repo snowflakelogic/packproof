@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #f5f6f2;
+  color: #153e36;
+}
+
+.drafting-grid {
+  background-color: #e1eee5;
+  background-image: radial-gradient(#aecabb 0.9px, transparent 1px);
+  background-size: 16px 16px;
+}
