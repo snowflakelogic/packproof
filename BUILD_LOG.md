@@ -79,3 +79,7 @@ A preflight verified TLS on the session pooler and an unused schema. After migra
 A private UTF-8 CSV goes through a strict CSV reader, then quantity, price and ordered-list validation, then one SQLAlchemy transaction. Repeated rows across runs are compared using exact decimal values and ordered text. A changed existing record stops the import so a seed cannot silently rewrite a reference value. The running app only needs the database.
 
 The first Supabase import inserted eight products. The second left all eight unchanged. An independent SQL read matched every source field including 56 ingredient entries and 24 claims. Synthetic tests used an isolated in-memory database, including a simulated failure after the parent inserts to verify rollback. No invalid input was applied to hosted records.
+
+### Read API
+
+The browser can request summaries and then fetch the selected product with both ordered lists. The API returns decimal strings. A separate database probe executes a single query while the original health check stays independent. The live server returned all eight matching details and a 404 for an unknown code. Isolated failure tests confirmed generic 503 responses. The routes are read-only and currently unauthenticated, so the API must stay private.

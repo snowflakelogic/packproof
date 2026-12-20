@@ -1,8 +1,9 @@
 from collections.abc import Iterator
 from functools import lru_cache
+from typing import Annotated
 
-from fastapi import HTTPException
-from pydantic import ValidationError
+from fastapi import Depends, HTTPException
+from pydantic import BaseModel, ValidationError
 from pydantic_settings import SettingsError
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -40,3 +41,11 @@ def get_session() -> Iterator[Session]:
             yield session
     except DatabaseUnavailable, SQLAlchemyError:
         raise HTTPException(503, "Database unavailable") from None
+
+
+class ErrorResponse(BaseModel):
+    detail: str
+
+
+DatabaseSession = Annotated[Session, Depends(get_session)]
+unavailable = {503: {"model": ErrorResponse, "description": "Database unavailable"}}

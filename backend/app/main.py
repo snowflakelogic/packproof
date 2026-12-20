@@ -2,15 +2,27 @@ from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
+from sqlalchemy import select
+
+from app.database import DatabaseSession, unavailable
+from app.products import router
 
 app = FastAPI(title="PackProof API", version="0.1.0")
+app.include_router(router)
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
-@app.get("/health")
+@app.get("/health", tags=["Health"])
 async def health() -> HealthResponse:
     """Report process liveness without contacting external services."""
+    return HealthResponse(status="ok")
+
+
+@app.get("/health/db", tags=["Health"], responses=unavailable)
+def database_health(session: DatabaseSession) -> HealthResponse:
+    """Verify a database round trip without disclosing connection details."""
+    session.execute(select(1)).scalar_one()
     return HealthResponse(status="ok")
