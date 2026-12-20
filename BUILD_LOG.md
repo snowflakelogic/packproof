@@ -83,3 +83,17 @@ The first Supabase import inserted eight products. The second left all eight unc
 ### Read API
 
 The browser can request summaries and then fetch the selected product with both ordered lists. The API returns decimal strings. A separate database probe executes a single query while the original health check stays independent. The live server returned all eight matching details and a 404 for an unknown code. Isolated failure tests confirmed generic 503 responses. The routes are read-only and currently unauthenticated, so the API must stay private.
+
+### Product master view and corrections
+
+```text
+React product list → Vite proxy → FastAPI → read-only session → PostgreSQL
+Expand row → product detail query → ordered ingredients and approved claims
+Private CSV → seed CLI → validate all rows → transactional insert or no change
+```
+
+TanStack Query fetches details when a row opens. A separate liveness indicator keeps a database outage distinguishable from a process outage. The original proxy stripped the API prefix from every request. That would break the versioned routes, so only health paths are rewritten.
+
+The first AI-written browser test used Promise.withResolvers, which the configured ES2022 library does not support. TypeScript caught it even though Chrome ran the test. A standard Promise now holds the simulated request until the loading message appears. The target stayed at ES2022.
+
+Final local checks passed with 31 Pytest cases, four Vitest cases, four Playwright tests in Chrome, Ruff, ESLint, Prettier and the production frontend build. Browser checks included all eight database records and their expanded lists. Synthetic states covered retry, an empty list and a 360-pixel viewport.

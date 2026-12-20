@@ -7,8 +7,17 @@ body {
   color: #153e36;
 }
 
-.drafting-grid {
-  background-color: #e1eee5;
-  background-image: radial-gradient(#aecabb 0.9px, transparent 1px);
-  background-size: 16px 16px;
+@layer components {
+  .product-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 0.75rem 1rem;
+  }
+
+  @media (min-width: 40rem) {
+    .product-grid {
+      grid-template-columns: 5rem minmax(0, 1fr) 7rem 6rem 1.5rem;
+    }
+  }
 }

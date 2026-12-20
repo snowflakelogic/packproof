@@ -7,6 +7,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { checkHealth } from './health'
+import { ProductMaster } from './ProductMaster'
 
 export default function App() {
   const { isFetching, isError, refetch } = useQuery({
@@ -28,59 +29,42 @@ export default function App() {
           <Box size={29} aria-hidden="true" />
           PackProof
         </div>
-        <span className="font-mono text-xs tracking-widest uppercase">
-          System status
-        </span>
-      </header>
-      <main className="flex flex-1 items-center justify-center py-10">
-        <section className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-[#d8dfd9] bg-white shadow-sm md:grid-cols-[1.15fr_1fr]">
-          <div className="self-center p-7 sm:p-12 md:py-20">
-            <p className="mb-5 font-mono text-xs font-semibold tracking-[.16em] text-[#497265] uppercase">
-              Artwork review API
-            </p>
-            <div role="status">
-              <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                <StatusIcon
-                  aria-hidden="true"
-                  size={32}
-                  className={
-                    isFetching
-                      ? 'motion-safe:animate-spin'
-                      : isError
-                        ? 'text-orange-700'
-                        : 'text-emerald-600'
-                  }
-                />
-                {isFetching
-                  ? 'Checking…'
+        <div className="flex items-center gap-2 text-sm">
+          <h2
+            aria-live="polite"
+            className="flex items-center gap-1.5 font-medium"
+          >
+            <StatusIcon
+              size={17}
+              aria-hidden="true"
+              className={
+                isFetching
+                  ? 'motion-safe:animate-spin'
                   : isError
-                    ? 'API unavailable'
-                    : 'API online'}
-              </h1>
-              <p className="mt-4 min-h-14 max-w-sm leading-7 text-[#50665e]">
-                {isError && !isFetching
-                  ? 'Could not reach a healthy API. Check the server and connection, then try again.'
-                  : 'This check only tests the API connection. Artwork checks and approvals are not available yet.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={isFetching}
-              onClick={() => void refetch()}
-              className="mt-7 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#153e36] px-5 py-3 text-sm font-semibold text-white hover:bg-[#23594b] focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-wait disabled:opacity-60"
-            >
-              <RefreshCw size={16} aria-hidden="true" />
-              Check again
-            </button>
-          </div>
-          <div className="drafting-grid row-start-1 flex items-center justify-center p-6 md:col-start-2 md:p-10">
-            <img
-              src="/carton.svg"
-              alt=""
-              className="h-40 md:h-auto md:w-full"
+                    ? 'text-orange-700'
+                    : 'text-emerald-600'
+              }
             />
-          </div>
-        </section>
+            {isFetching
+              ? 'Checking…'
+              : isError
+                ? 'API unavailable'
+                : 'API online'}
+          </h2>
+          <button
+            type="button"
+            aria-label="Check again"
+            title="Check again"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+            className="cursor-pointer rounded-md p-2 hover:bg-emerald-100 disabled:cursor-wait"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+      <main className="py-8 sm:py-12">
+        <ProductMaster />
       </main>
     </div>
   )
