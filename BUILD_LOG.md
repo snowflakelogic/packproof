@@ -97,3 +97,11 @@ TanStack Query fetches details when a row opens. A separate liveness indicator k
 The first AI-written browser test used Promise.withResolvers, which the configured ES2022 library does not support. TypeScript caught it even though Chrome ran the test. A standard Promise now holds the simulated request until the loading message appears. The target stayed at ES2022.
 
 Final local checks passed with 31 Pytest cases, four Vitest cases, four Playwright tests in Chrome, Ruff, ESLint, Prettier and the production frontend build. Browser checks included all eight database records and their expanded lists. Synthetic states covered retry, an empty list and a 360-pixel viewport.
+
+### Limits, next work and cost
+
+A clean archive of the tracked backend served the eight products using environment settings alone. Creating a fresh database still requires a private copy of the seed file. The importer deliberately has no edit or deletion mode. SQLite tests cover isolated error cases, while successful migration and reads were exercised against the hosted PostgreSQL project.
+
+The app has no user authentication yet. Keep it private until verified identities and server-side permissions are implemented. Artwork uploads, automated checks, approval decisions, reports and live app deployment are pending.
+
+Estimated additional spend for this phase is $0 on the provisioned free tier. No billing was enabled, no paid service was requested and no model calls were made by the application. Database storage and reads consume the project's existing quota.
