@@ -2,7 +2,7 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 3 provides a shared authenticated workspace.** Sign in with an assigned email and password to view the product master and your role. Expand a row to inspect ingredients and approved claims in source order. Uploads, artwork analysis, approvals and reporting remain planned.
+**Phase 4 adds private artwork and version management.** Designers can upload a new pack or revise an existing one. All six roles can search the library, inspect older versions, and view ordered ingredients and approved claims in the product master. Artwork analysis, approvals and reporting remain planned.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -31,7 +31,8 @@ Set the following values in `backend/.env` or the host's secret settings. Pydant
 | `DB_SSLMODE` | `require` for encrypted transport, or `verify-ca` / `verify-full` with appropriate trust configuration |
 | `SUPABASE_URL` | Hosted project HTTPS URL used to pin the Auth issuer |
 | `SUPABASE_PUBLISHABLE_KEY` | Browser-safe key for the same project |
-| `SUPABASE_SECRET_KEY` | Administrative provisioning only. Omit from the deployed API and frontend |
+| `SUPABASE_SECRET_KEY` | Required on the trusted API server for private Storage and on the provisioning workstation. Never set in Vite |
+| `SUPABASE_STORAGE_BUCKET` | `artworks` (default) |
 
 Use a free test project and a migration connection that can create a schema. Run the following in `backend/` against the intended project.
 
@@ -44,6 +45,12 @@ uv run --locked alembic check
 Revision `0001_product_master` creates the `packproof` schema, its version table and three catalogue tables. Product codes are unique. Ingredients and claims reference the product ID and have one-based positions. The composite primary keys index these ordered lookups. RLS is enabled and Supabase client grants are revoked. The backend connection must have appropriate database access. See [Supabase's guide to grants and RLS](https://supabase.com/docs/guides/api/securing-your-api). Use reviewed forward migrations for changes. No startup migration or destructive downgrade is provided.
 
 Revision `0002_identity` adds `profiles` keyed by the Supabase Auth UUID and `user_roles` with one role per profile. Both tables use the same private schema, RLS and restricted grants. The administrator creates the association using the Auth Admin response. No application triggers or migrations change managed Auth tables.
+
+Revision `0003_artwork_versions` links each artwork to a product and each immutable version to an artwork and uploading profile. The version number is unique within the artwork. The highest number is current. A PostgreSQL trigger rejects deletion and changes to file evidence. The initial status is `uploaded`. A later migration must introduce additional statuses.
+
+### Configure private Storage
+
+In the same Supabase project create a **private** bucket named `artworks`. Limit it to 10 MiB (10,485,760 bytes) and MIME types `image/png` and `image/jpeg`. Keep public access off and grant no direct client object access. The API uses the server secret for Storage requests. Restrict that key to trusted infrastructure. Keep HTTP bodies, authorization headers and signed links out of logs and analytics.
 
 ### Configure Auth and provision the demo
 
@@ -100,6 +107,26 @@ Open the [interactive API docs](http://127.0.0.1:8000/docs) for response schemas
 
 Quantities and MRPs are decimal strings. The session pool is limited to two connections per process with no overflow. Account for all worker processes before scaling.
 
+#### Artwork API
+
+All paths below are relative to `/api/v1/artworks`. Only designers can POST. Use multipart form data with one `file`. Both writes return HTTP 201 with version metadata. Each version records the source name, original byte count, detected MIME type, pixel dimensions, SHA-256, uploader, status and timestamp.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | base | Latest version of each artwork, newest uploads first |
+| POST | base | Create with `product_code` and `file` |
+| GET | `/{id}` | Product and current version |
+| POST | `/{id}/versions` | Append with `base_version` (current number) and `file` |
+| GET | `/{id}/versions` | History, newest first |
+| GET | `/{id}/versions/{version_id}` | Metadata for one version of this artwork |
+| GET | `/{id}/versions/{version_id}/preview` | [Temporary signed link](https://supabase.com/docs/reference/javascript/storage-from-createsignedurl) and expiry in seconds |
+
+PNG and JPEG files must match their extension and declared type, decode as one static image, and fit within 10,000 pixels per side and 25 megapixels total. The multipart request allows 64 KiB for framing beyond the 10 MiB file limit. Errors include 404 for missing resources, 409 for stale revisions, 413 for size, 415 for unsupported types, 422 for invalid input and 502/503 for provider failures. After a conflict, refresh and review the latest file before revising it.
+
+The API stores the original bytes under a new UUID path with overwrite disabled. PostgreSQL stores a private path. A signed link grants anyone holding it access for 60 seconds. Never share links. Select the version again or use Retry to request another link.
+
+Database and Storage writes have separate failure modes. The API removes the new object after a confirmed pre-commit failure. If a network interruption leaves the result uncertain, check the library before resubmitting. For operator reconciliation, find the version UUID in the server warning, compare the exact bucket path with `packproof.artwork_versions` after the transaction has resolved and preserve all referenced files. Automatic background cleanup is outside this release.
+
 The API verifies the signature using the configured project's [public signing keys](https://supabase.com/docs/guides/auth/jwts). It requires the configured issuer, authenticated audience, subject, session ID, issue time and expiry. Signing keys are cached for five minutes. Local JWT verification means an already-issued token may remain valid until expiry after sign-out. Deactivating the private profile blocks the next authorized request. Client state and editable metadata cannot grant a role.
 
 ### Start the client
@@ -118,7 +145,7 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.lo
 npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [PackProof](http://127.0.0.1:5173) and sign in. The header reports API liveness. The protected routes are `/products` and `/access`. The client restores your session after a refresh. Use **Sign out** on shared devices. A production host will need an SPA fallback for direct navigation.
+Open [PackProof](http://127.0.0.1:5173) and sign in. The header reports API liveness. Use **Artworks** to search by product, code or filename, filter by revision history and open a version. As a designer choose **Upload artwork**, select a product and drop or browse for the image. Open that artwork and choose **Upload revision** to keep both versions together. The client restores your session after a refresh. Use **Sign out** on shared devices. A production host will need an SPA fallback for direct navigation.
 
 The Vite proxy preserves `/api/v1/` routes and maps `/api/health` to `/health` on the backend. The default `VITE_API_BASE_URL` is `/api`. A future production gateway must handle both paths. Browser variables are public.
 
@@ -147,7 +174,7 @@ $env:PLAYWRIGHT_CHANNEL = 'chrome'
 npm.cmd run test:e2e
 ```
 
-The default browser suite uses synthetic identities and skips the real designer login. Set `$env:LIVE_CATALOG = '1'` before the browser command to exercise Supabase sign-in, page refresh, the seeded catalogue and logout with the local manifest. Keep tracing, video, screenshots and verbose request logging off for live checks. Never share browser state or test artifacts. Pytest uses local signing keys, mocked Auth Admin calls and in-memory SQLite. Check Alembic separately against PostgreSQL.
+The default browser suite uses synthetic identities. Set `$env:LIVE_CATALOG = '1'` before the browser command to exercise Supabase sign-in, page refresh, the seeded catalogue and logout with the local manifest. Also set `$env:LIVE_ARTWORK = '1'` to inspect existing private previews when at least one revised artwork is present. The browser tests simulate writes. Keep tracing, video, screenshots and verbose request logging off for live checks. Never share browser state or test artifacts. Pytest uses local signing keys, mocked provider calls and temporary SQLite databases. Check Alembic separately against PostgreSQL.
 
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
@@ -162,4 +189,4 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is authorized private artwork storage and immutable version history. Original input files, credentials and local runtime data stay out of version control.
+The next milestone is structured extraction with version-specific evidence and explicit uncertainty. Original input files, credentials and local runtime data stay out of version control.

@@ -163,3 +163,19 @@ My first AI-assisted browser test called requestSubmit on a generic element. Chr
 ### Additional failure checks
 
 The first test setup raised a deprecation warning for the Starlette test client with HTTPX. I switched the artwork suite to the existing async HTTPX transport. That also let the size test stream a multipart body in separate chunks. All 80 backend tests passed without warnings. New isolated cases verified a failed first version rolls back its parent, a profile deactivated during transfer cannot complete the write and a failed object cleanup keeps provider details out of logs. Ruff, dependency checks, TypeScript, the production build, ESLint and Prettier passed.
+
+### Current data flow, trade-offs and cost
+
+```text
+Designer → FastAPI role and image checks → private Storage object
+                 ↓ confirmed upload
+           PostgreSQL artwork + version + verified uploader
+                 ↑ authorized lookup
+Reviewer → FastAPI → short-lived signed link → original file in Storage
+```
+
+A direct browser upload would save an API transfer, but server-side inspection keeps untrusted filenames out of object paths and allows one access policy. A single replaceable file would lose the evidence reviewers need to compare revisions. Separate UUID objects preserve both versions. The final database check found one P2 artwork, two distinct version paths and all eight products.
+
+Library filtering runs in the browser for this small dataset. A larger library will need server-side search and paging. Signed links work for anyone holding them until expiry. Interrupted writes may need manual reconciliation. Public signup at the Auth provider still needs to be disabled before external sharing. The app currently runs locally with hosted persistence. The next step is to extract text, structured fields and evidence for each immutable version, flag uncertain readings, then apply deterministic packaging rules in a later phase.
+
+The two source objects occupy 216,873 bytes together. Estimated incremental API and storage spend for this run is $0 within existing free allowances. No model calls, paid resources or billing changes.
