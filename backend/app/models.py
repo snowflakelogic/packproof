@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
@@ -115,3 +115,51 @@ class UserRole(Base):
             validate_strings=True,
         )
     )
+
+
+class Artwork(Base):
+    __tablename__ = "artworks"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    product: Mapped[Product] = relationship(lazy="raise")
+
+
+class ArtworkVersion(Base):
+    __tablename__ = "artwork_versions"
+    __table_args__ = (
+        UniqueConstraint("artwork_id", "version_number", name="uq_artwork_version"),
+        CheckConstraint("version_number > 0", name="positive_version"),
+        CheckConstraint("size_bytes BETWEEN 1 AND 10485760", name="file_size"),
+        CheckConstraint(
+            "width BETWEEN 1 AND 10000 AND height BETWEEN 1 AND 10000 "
+            "AND width * height <= 25000000",
+            name="image_dimensions",
+        ),
+        CheckConstraint("mime_type IN ('image/png','image/jpeg')", name="image_type"),
+        CheckConstraint("length(sha256) = 64", name="hash_length"),
+        CheckConstraint("status = 'uploaded'", name="version_status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    artwork_id: Mapped[UUID] = mapped_column(ForeignKey("artworks.id"))
+    version_number: Mapped[int]
+    original_filename: Mapped[str] = mapped_column(String(255))
+    object_path: Mapped[str] = mapped_column(String(128), unique=True)
+    mime_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int]
+    width: Mapped[int]
+    height: Mapped[int]
+    sha256: Mapped[str] = mapped_column(String(64))
+    uploader_id: Mapped[UUID] = mapped_column(
+        ForeignKey("profiles.user_id"), index=True
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), server_default="uploaded")
+    artwork: Mapped[Artwork] = relationship(lazy="raise")
+    uploader: Mapped[Profile] = relationship(lazy="raise")

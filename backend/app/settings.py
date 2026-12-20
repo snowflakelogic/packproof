@@ -29,6 +29,11 @@ class AdminSettings(AuthSettings):
     supabase_secret_key: SecretStr = Field(min_length=1)
 
 
+class StorageSettings(AdminSettings):
+    supabase_storage_bucket: str = Field(default="artworks", pattern=r"^artworks$")
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+
 class Settings(Environment):
     db_host: str = Field(min_length=1, repr=False)
     db_port: int = Field(ge=1, le=65535)

@@ -141,3 +141,9 @@ The browser uses the official Supabase client for password sign-in, session stor
 The dashboard still allowed new Supabase signups at the final settings check. The supplied Auth Admin credentials cannot change this project setting. Before sharing the demo, disable public signup in Auth settings. PackProof has no self-registration or role editing route. An Auth identity without a trusted active mapping receives 403. Access tokens validated locally may remain usable until expiry after sign-out. Disabling the profile denies new application requests.
 
 The runtime bundle contained the expected public key and URL and no matching private settings or demo credentials. Estimated incremental spend is $0 on the existing free tier. No billing or paid resource was activated. Next work is private file upload and version history. Approval stages and artwork validation remain unimplemented.
+
+## 20 December 2026 · Phase 4
+
+### Private file and version schema
+
+The Supabase bucket check returned private access, a 10 MiB limit and PNG/JPEG restrictions. The third migration adds product-linked artworks and version records with immutable file evidence. The newest committed version number identifies the current file. Each version starts as uploaded. The database rejects duplicate numbers within an artwork, and a PostgreSQL trigger protects version evidence. The migration check found no drift. All eight application tables retained RLS and restricted client grants.
