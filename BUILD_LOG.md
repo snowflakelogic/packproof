@@ -115,3 +115,9 @@ The second migration adds profiles and one role mapping per Supabase user ID. Th
 ### Demo provisioning
 
 An administrator runs a local command that generates six independent passwords and stores them outside Git. The official Auth Admin endpoint confirms the addresses at creation without sending email. The first run created six accounts and the second found all six unchanged. An administrator-set marker prevents an unrelated account at the same address from acquiring access. The command inserts missing profiles in one transaction and stops on role conflicts or deactivation. An interrupted Auth batch can be retried with the original local manifest.
+
+### Server authorization and an intermittent login error
+
+FastAPI verifies the project signature with PyJWT and the configured Supabase JWKS. It checks ES256, issuer, authenticated audience, expiry, session ID and subject before loading an active profile and role. Role hints in requests or editable metadata do not affect the lookup. The catalogue and identity routes require access. Both health probes remain public.
+
+The first live run intermittently returned 401 immediately after login. A diagnostic measured the signed issue time about 82 milliseconds ahead of the local clock. I added two seconds of clock tolerance and explicitly retained strict expiration. A regression test accepts a slightly future issue time and rejects a token expiring now. All six real accounts then passed on the first attempt, including role and catalogue checks. A wrong password was rejected. Negative token and role tests used ephemeral local signing keys and isolated databases.

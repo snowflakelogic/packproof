@@ -1,15 +1,26 @@
+from uuid import uuid4
+
 import httpx
 import pytest
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app import database
+from app.auth import Identity, verify_identity
 from app.main import app
+from app.models import Profile, Role, UserRole
 from app.seed import import_master
 
 
 @pytest.fixture
 async def client(engine, monkeypatch):
     monkeypatch.setattr(database, "get_engine", lambda: engine)
+    identity = Identity(user_id=uuid4(), email="test@example.invalid")
+    with Session(engine) as session, session.begin():
+        session.add(Profile(user_id=identity.user_id, display_name="Test"))
+        session.flush()
+        session.add(UserRole(user_id=identity.user_id, role=Role.DESIGNER))
+    monkeypatch.setitem(app.dependency_overrides, verify_identity, lambda: identity)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:

@@ -1,13 +1,19 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy import select
 
+from app.auth import auth_responses, current_user
 from app.catalog import ProductDetail, ProductSummary, product_details
-from app.database import DatabaseSession, ErrorResponse, unavailable
+from app.database import DatabaseSession, ErrorResponse
 from app.models import Product
 
-router = APIRouter(prefix="/api/v1/products", tags=["Products"], responses=unavailable)
+router = APIRouter(
+    prefix="/api/v1/products",
+    tags=["Products"],
+    responses=auth_responses,
+    dependencies=[Depends(current_user)],
+)
 
 
 @router.get("")
