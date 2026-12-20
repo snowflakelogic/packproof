@@ -73,3 +73,9 @@ The local health check costs **$0 in external API calls per run**. No model call
 The first migration creates a separate PostgreSQL schema for the catalogue and Alembic history. This keeps application tables out of the default public schema. Direct Supabase client grants are revoked and row-level security is enabled. An owner connection can bypass row policies, so the API uses read-only transactions. Identity and role checks remain future work.
 
 A preflight verified TLS on the session pooler and an unused schema. After migration, Alembic reported no schema differences. Read-only queries confirmed RLS on all four tables and no schema or table privileges for the three Supabase client roles. The API pool allows two connections per process with no overflow to limit idle sessions.
+
+### Seeding and validation
+
+A private UTF-8 CSV goes through a strict CSV reader, then quantity, price and ordered-list validation, then one SQLAlchemy transaction. Repeated rows across runs are compared using exact decimal values and ordered text. A changed existing record stops the import so a seed cannot silently rewrite a reference value. The running app only needs the database.
+
+The first Supabase import inserted eight products. The second left all eight unchanged. An independent SQL read matched every source field including 56 ingredient entries and 24 claims. Synthetic tests used an isolated in-memory database, including a simulated failure after the parent inserts to verify rollback. No invalid input was applied to hosted records.
