@@ -8,6 +8,15 @@ body {
 }
 
 @layer components {
+  .art-panel {
+    @apply rounded-2xl border border-[#d8dfd9] bg-white shadow-sm;
+  }
+  .art-primary {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#153e36] px-4 py-3 text-sm font-semibold text-white hover:bg-[#23594b] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .art-input {
+    @apply rounded-lg border border-[#bdcfc7] bg-white px-4 py-3 text-sm outline-none focus:border-[#205c50] focus:ring-2 focus:ring-[#cfe4d9];
+  }
   .proof-grid {
     background-color: #e1eee5;
     background-image: radial-gradient(#b6cebf 0.9px, transparent 1px);

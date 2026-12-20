@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { LogOut, BookOpen, UserRound } from 'lucide-react'
+import { LogOut, BookOpen, UserRound, Images } from 'lucide-react'
+import { Library, Details } from './Artworks'
+import { NewArtwork } from './ArtworkUpload'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import { baseUrl } from './api'
 import { ProductMaster } from './ProductMaster'
@@ -74,11 +76,16 @@ export function Workspace({ onLogout }: { onLogout: () => void }) {
   }
 
   const user = profile.data
+  const canUpload = user.role === 'designer'
   const [role, responsibility] = assignments[user.role]
   return (
     <>
       <div className="flex flex-wrap-reverse items-center justify-between gap-4 border-b border-[#d8dfd9] py-4">
         <nav aria-label="Workspace" className="flex flex-wrap gap-1">
+          <NavLink className={navigation} to="/artworks">
+            <Images size={16} aria-hidden="true" />
+            Artworks
+          </NavLink>
           <NavLink className={navigation} to="/products">
             <BookOpen size={16} aria-hidden="true" />
             Product master
@@ -105,6 +112,17 @@ export function Workspace({ onLogout }: { onLogout: () => void }) {
       </div>
       <div className="py-8 sm:py-12">
         <Routes>
+          <Route path="/artworks" element={<Library canUpload={canUpload} />} />
+          <Route
+            path="/artworks/new"
+            element={
+              canUpload ? <NewArtwork /> : <Navigate replace to="/artworks" />
+            }
+          />
+          <Route
+            path="/artworks/:id"
+            element={<Details canUpload={canUpload} />}
+          />
           <Route path="/products" element={<ProductMaster />} />
           <Route
             path="/access"
@@ -114,8 +132,9 @@ export function Workspace({ onLogout }: { onLogout: () => void }) {
                 <p>{responsibility}</p>
                 <p className="text-sm leading-6 text-[#526961]">
                   You can view the product master, ordered ingredients and
-                  approved claims. Artwork submission and review are not open
-                  yet.
+                  approved claims. You can preview all artwork versions.
+                  {canUpload &&
+                    ' You can also upload new artworks and revisions.'}
                 </p>
               </section>
             }

@@ -35,20 +35,53 @@ export class AccessError extends Error {
   }
 }
 
-export async function authorizedGet(url: string, signal: AbortSignal) {
+async function accessToken() {
   const token = (await supabase?.auth.getSession())?.data.session?.access_token
   if (!token) throw new AccessError(401)
+  return token
+}
+
+async function checkStatus(status: number, token: string) {
+  if (status === 401) {
+    // A late response for an old token must not sign out a newer session.
+    const current = (await supabase?.auth.getSession())?.data.session
+    if (current?.access_token === token) await signOut()
+  }
+  if (status < 200 || status >= 300) throw new AccessError(status)
+}
+
+export async function authorizedGet(url: string, signal: AbortSignal) {
+  const token = await accessToken()
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     cache: 'no-store',
     redirect: 'error',
   })
-  if (response.status === 401) {
-    // A late response for an old token must not sign out a newer session.
-    const current = (await supabase?.auth.getSession())?.data.session
-    if (current?.access_token === token) await signOut()
-  }
-  if (!response.ok) throw new AccessError(response.status)
+  await checkStatus(response.status, token)
   return response.json()
+}
+
+export async function authorizedUpload<T>(
+  url: string,
+  data: FormData,
+  progress: (percent: number) => void,
+): Promise<T> {
+  const token = await accessToken()
+  const xhr = new XMLHttpRequest()
+  await new Promise<void>((resolve, reject) => {
+    xhr.open('POST', url)
+    xhr.timeout = 90000
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable)
+        progress(Math.round((event.loaded / event.total) * 100))
+    }
+    xhr.onload = () => resolve()
+    xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new AccessError(0))
+    xhr.send(data)
+  })
+  await checkStatus(xhr.status, token)
+  return xhr.response
 }

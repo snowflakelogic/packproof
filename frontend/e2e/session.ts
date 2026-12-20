@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Page } from '@playwright/test'
 
-export async function fakeSession(page: Page, status = 200) {
+export async function fakeSession(page: Page, status = 200, role = 'quality') {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return
     sessionStorage.setItem('seeded', '1')
@@ -27,7 +27,7 @@ export async function fakeSession(page: Page, status = 200) {
               user_id: 'fixture',
               email: 'tester@example.invalid',
               display_name: 'Tester',
-              role: 'quality',
+              role,
             }
           : { detail: 'Access denied' },
     }),
