@@ -147,3 +147,9 @@ The runtime bundle contained the expected public key and URL and no matching pri
 ### Private file and version schema
 
 The Supabase bucket check returned private access, a 10 MiB limit and PNG/JPEG restrictions. The third migration adds product-linked artworks and version records with immutable file evidence. The newest committed version number identifies the current file. Each version starts as uploaded. The database rejects duplicate numbers within an artwork, and a PostgreSQL trigger protects version evidence. The migration check found no drift. All eight application tables retained RLS and restricted client grants.
+
+### Private uploads and version API
+
+Designers can upload originals and revisions. All six assigned roles can request a 60-second preview for a specific version. Pillow checked all 13 supplied images locally. The original bytes stay intact for later text and type measurements. To avoid tying up the two-connection pool, FastAPI releases the read transaction before Storage I/O. A duplicate revision number rolls back the SQL insert and triggers cleanup of only that request's object. An ambiguous commit requires checking for a durable row before any manual cleanup.
+
+The isolated suite passed 76 tests. A two-writer SQLite race produced one 201 and one 409. Mock failures verified rollback, cleanup and preservation of older objects. On hosted Supabase, a designer uploaded A02 and A02_v2 to the same product-linked artwork. A fresh API process and Quality session recovered both versions, confirmed uploader, timestamps and dimensions, and downloaded byte-identical files with matching SHA-256 digests. Anonymous direct reads failed. No hosted failure injection or data resets were used.

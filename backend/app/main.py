@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.artworks import router as artwork_router
 from app.auth import router as auth_router
 from app.database import DatabaseSession, unavailable
 from app.products import router
@@ -11,6 +12,7 @@ from app.products import router
 app = FastAPI(title="PackProof API", version="0.1.0")
 app.include_router(router)
 app.include_router(auth_router)
+app.include_router(artwork_router)
 
 
 class HealthResponse(BaseModel):
