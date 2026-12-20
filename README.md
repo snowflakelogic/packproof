@@ -2,9 +2,9 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 2 provides a read-only product master.** Browse names, variants, quantities and MRPs, then expand a row to inspect ingredients and approved claims in source order. The React client reads PostgreSQL records through FastAPI. Uploads, artwork analysis, sign-in, approvals and reporting remain planned.
+**Phase 3 provides a shared authenticated workspace.** Sign in with an assigned email and password to view the product master and your role. Expand a row to inspect ingredients and approved claims in source order. Uploads, artwork analysis, approvals and reporting remain planned.
 
-Keep the app on a private network or loopback during this phase. Anyone who can reach these HTTP endpoints can read the catalogue. Supabase database roles and API authorization are separate controls.
+The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
 ## Local setup
 
@@ -20,7 +20,7 @@ uv sync --locked
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set the following values in `backend/.env` or the host's secret settings. Pydantic Settings reads them lazily, with environment variables taking precedence. Never place these settings in the frontend.
+Set the following values in `backend/.env` or the host's secret settings. Pydantic Settings reads them lazily, with environment variables taking precedence. Only the project URL and publishable key belong in the browser.
 
 | Setting | Value |
 | --- | --- |
@@ -29,6 +29,9 @@ Set the following values in `backend/.env` or the host's secret settings. Pydant
 | `DB_NAME`, `DB_USER` | Database and pooler username from the private connection settings |
 | `DB_PASSWORD` | Original password, without URL encoding |
 | `DB_SSLMODE` | `require` for encrypted transport, or `verify-ca` / `verify-full` with appropriate trust configuration |
+| `SUPABASE_URL` | Hosted project HTTPS URL used to pin the Auth issuer |
+| `SUPABASE_PUBLISHABLE_KEY` | Browser-safe key for the same project |
+| `SUPABASE_SECRET_KEY` | Administrative provisioning only. Omit from the deployed API and frontend |
 
 Use a free test project and a migration connection that can create a schema. Run the following in `backend/` against the intended project.
 
@@ -39,6 +42,24 @@ uv run --locked alembic check
 ```
 
 Revision `0001_product_master` creates the `packproof` schema, its version table and three catalogue tables. Product codes are unique. Ingredients and claims reference the product ID and have one-based positions. The composite primary keys index these ordered lookups. RLS is enabled and Supabase client grants are revoked. The backend connection must have appropriate database access. See [Supabase's guide to grants and RLS](https://supabase.com/docs/guides/api/securing-your-api). Use reviewed forward migrations for changes. No startup migration or destructive downgrade is provided.
+
+Revision `0002_identity` adds `profiles` keyed by the Supabase Auth UUID and `user_roles` with one role per profile. Both tables use the same private schema, RLS and restricted grants. The administrator creates the association using the Auth Admin response. No application triggers or migrations change managed Auth tables.
+
+### Configure Auth and provision the demo
+
+Use a private free-tier project with the email provider enabled and ES256 signing keys. In [Supabase Auth settings](https://supabase.com/docs/guides/auth/general-configuration) turn off **Allow new users to sign up** for an invite-only demo. This project-level setting requires dashboard or management access. PackProof exposes no registration or role assignment endpoint. A Supabase account alone cannot read business data.
+
+After migrating, run the following once from `backend/` on a trusted administrator machine.
+
+```powershell
+uv run --locked python -m app.provision
+```
+
+The command creates one fictional account per role and confirms each email through the [Supabase Auth Admin API](https://supabase.com/docs/reference/javascript/auth-admin-createuser). No invitation emails are sent. It stores individual random passwords in ignored `backend/.private/demo-credentials.json`. Restrict this directory to the operator. Open the file locally in an editor and copy only the account email and password pairs into the challenge portal's reviewer-access field. Never publish the file, share the marker or include credentials in screenshots or recordings.
+
+Retain the file for reruns. The script verifies an administrator-controlled marker before reusing accounts. If the file is lost, an existing identity differs or a profile was deactivated, stop for administrative review. The script deliberately avoids resetting passwords or overwriting access decisions.
+
+All six roles can read the catalogue. The designer sees **Design access** and reviewers see **Review access** with their assigned responsibility. The role vocabulary is `designer`, `design_lead`, `brand_manager`, `regulatory`, `quality` and `print_vendor`. Future write routes must enforce allowed roles in FastAPI and check version ownership and workflow state separately.
 
 ### Seed a new environment
 
@@ -67,16 +88,19 @@ Set-Location backend
 uv run --locked uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open the [interactive API docs](http://127.0.0.1:8000/docs) for response schemas. Database errors return HTTP 503 with a generic message.
+Open the [interactive API docs](http://127.0.0.1:8000/docs) for response schemas. Business routes require an Authorization header with a bearer access token. A missing or invalid token returns HTTP 401. An authenticated subject without an active mapped profile receives HTTP 403. Database or key service outages return sanitized HTTP 503 responses.
 
 | GET endpoint | Result |
 | --- | --- |
 | [`/health`](http://127.0.0.1:8000/health) | Process liveness, independent of configuration and database |
 | [`/health/db`](http://127.0.0.1:8000/health/db) | Database round trip, HTTP 200 with `{"status":"ok"}` on success |
+| `/api/v1/auth/me` | Verified user ID, email, display name and trusted application role |
 | [`/api/v1/products`](http://127.0.0.1:8000/api/v1/products) | Array of summaries by product code, empty before seeding |
 | `/api/v1/products/{product_code}` | Summary with ordered ingredients and claims, HTTP 404 for unknown codes |
 
 Quantities and MRPs are decimal strings. The session pool is limited to two connections per process with no overflow. Account for all worker processes before scaling.
+
+The API verifies the signature using the configured project's [public signing keys](https://supabase.com/docs/guides/auth/jwts). It requires the configured issuer, authenticated audience, subject, session ID, issue time and expiry. Signing keys are cached for five minutes. Local JWT verification means an already-issued token may remain valid until expiry after sign-out. Deactivating the private profile blocks the next authorized request. Client state and editable metadata cannot grant a role.
 
 ### Start the client
 
@@ -85,12 +109,18 @@ In a second terminal at the repository root, run the following.
 ```powershell
 Set-Location frontend
 npm.cmd ci
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+```
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local` to the browser-safe values for the same project. Never copy the complete backend environment file. Start Vite from `frontend/`.
+
+```powershell
 npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Open [PackProof](http://127.0.0.1:5173). The status in the header describes API liveness only. Expand a product to inspect its ordered lists. Use **Retry** if a catalogue request fails.
+Open [PackProof](http://127.0.0.1:5173) and sign in. The header reports API liveness. The protected routes are `/products` and `/access`. The client restores your session after a refresh. Use **Sign out** on shared devices. A production host will need an SPA fallback for direct navigation.
 
-The Vite proxy forwards `/api/v1/products` unchanged and maps `/api/health` to `/health` on the backend. The default `VITE_API_BASE_URL` is `/api`. A future production gateway must handle both paths. Browser variables are public.
+The Vite proxy preserves `/api/v1/` routes and maps `/api/health` to `/health` on the backend. The default `VITE_API_BASE_URL` is `/api`. A future production gateway must handle both paths. Browser variables are public.
 
 ## Verification
 
@@ -117,7 +147,7 @@ $env:PLAYWRIGHT_CHANNEL = 'chrome'
 npm.cmd run test:e2e
 ```
 
-Set `$env:LIVE_CATALOG = '1'` before the browser command to include the read-only check of all eight seeded products. The other browser tests use simulated catalogue states or the live local liveness route. Pytest uses synthetic data and in-memory SQLite for write, conflict and rollback cases. Run the Alembic checks separately to verify PostgreSQL migration state.
+The default browser suite uses synthetic identities and skips the real designer login. Set `$env:LIVE_CATALOG = '1'` before the browser command to exercise Supabase sign-in, page refresh, the seeded catalogue and logout with the local manifest. Keep tracing, video, screenshots and verbose request logging off for live checks. Never share browser state or test artifacts. Pytest uses local signing keys, mocked Auth Admin calls and in-memory SQLite. Check Alembic separately against PostgreSQL.
 
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
@@ -125,11 +155,11 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 
 | Path | Purpose |
 | --- | --- |
-| `backend/app/` | FastAPI, database sessions, ORM models, typed catalogue and seed CLI |
+| `backend/app/` | FastAPI, token verification, access dependencies, models, provisioning and seed commands |
 | `backend/migrations/` | Alembic configuration and forward revisions |
 | `backend/tests/` | Isolated API, settings, importer and rollback tests |
 | `frontend/src/` | React UI, query client, HTTP validation and unit tests |
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is Supabase Auth with server-enforced roles for the shared application. Original input files, credentials and local runtime data stay out of version control.
+The next milestone is authorized private artwork storage and immutable version history. Original input files, credentials and local runtime data stay out of version control.

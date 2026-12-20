@@ -135,3 +135,9 @@ Identity and catalogue → shared workspace with role-aware navigation
 The browser uses the official Supabase client for password sign-in, session storage and refresh. It clears private query data on account changes and checks that a 401 belongs to the current token before signing out. A production build warning identified a large shared bundle. Splitting the Supabase dependency into a separate bundle brought each below the warning threshold.
 
 57 backend tests, 10 frontend unit tests and 8 browser tests passed. The live Chrome case signed in as a designer, refreshed the page, opened all eight products, checked both ordered lists, signed out and verified that a protected route redirected to login. Other browser cases used simulated identity responses or the public health endpoint. No live credential traces or screenshots were recorded.
+
+### Remaining limits and cost
+
+The dashboard still allowed new Supabase signups at the final settings check. The supplied Auth Admin credentials cannot change this project setting. Before sharing the demo, disable public signup in Auth settings. PackProof has no self-registration or role editing route. An Auth identity without a trusted active mapping receives 403. Access tokens validated locally may remain usable until expiry after sign-out. Disabling the profile denies new application requests.
+
+The runtime bundle contained the expected public key and URL and no matching private settings or demo credentials. Estimated incremental spend is $0 on the existing free tier. No billing or paid resource was activated. Next work is private file upload and version history. Approval stages and artwork validation remain unimplemented.
