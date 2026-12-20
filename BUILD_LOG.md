@@ -111,3 +111,7 @@ Estimated additional spend for this phase is $0 on the provisioned free tier. No
 ### Identity schema
 
 The second migration adds profiles and one role mapping per Supabase user ID. The profile can be deactivated independently of Auth. A database constraint limits the mapping to six application roles. The schema stays separate from managed Auth tables. RLS and revoked client grants were verified on all six PackProof tables after migration. All eight products remained present.
+
+### Demo provisioning
+
+An administrator runs a local command that generates six independent passwords and stores them outside Git. The official Auth Admin endpoint confirms the addresses at creation without sending email. The first run created six accounts and the second found all six unchanged. An administrator-set marker prevents an unrelated account at the same address from acquiring access. The command inserts missing profiles in one transaction and stops on role conflicts or deactivation. An interrupted Auth batch can be retried with the original local manifest.
