@@ -2,7 +2,7 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 8 adds an operations dashboard and downloadable version reports.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect evidence, run checks, compare versions and download completed checks. Only the final Print Vendor confirmation in the five-stage workflow can authorize printing.
+**Phase 9A prepares the application for a free-tier hosting trial.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect evidence, run checks, compare versions and download completed checks. Only the final Print Vendor confirmation in the five-stage workflow can authorize printing.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -307,4 +307,79 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is Phase 9, hosting and deployment, pending authorization. Verify free-tier resource limits, Linux Tesseract and English data, environment separation, HTTPS origin configuration, frontend routing, API connectivity, authentication and authenticated CSV delivery. Verify real PostgreSQL and private Storage connectivity, fresh Gemini extraction on fictional input, interruption recovery and a complete six-account approval cycle on disposable data. Original input files, credentials and local runtime data stay out of version control.
+## Phase 9A deployment preparation
+
+No application has been published. The following settings are for an authorized Phase 9B trial. Preserve the existing Supabase project and private Git repository. Do not add payment details, enable billing, run a seed, or run migrations at startup.
+
+### Provider settings
+
+| Setting | Render API | Vercel SPA |
+| --- | --- | --- |
+| Source | Private GitHub repository, main | Same private repository, main |
+| Plan | Free web service, one instance | Hobby only if eligible |
+| Suggested name | packproof-api | packproof |
+| Root directory | `backend` | `frontend` |
+| Runtime | Docker, Linux amd64 | Vite, Node 26.x |
+| Build | Context `.`, Dockerfile `./Dockerfile` relative to root | `npm ci`, then `npm run build` |
+| Start or output | Use image CMD. No command override or pre-deploy hook | `dist` |
+| Routing | Health check `/health`, provider PORT, region nearest existing database | `vercel.json` rewrites SPA links to `/index.html` |
+| Release | Keep auto-deploy off during verification | Production environment only. No preview origins in CORS |
+
+Render [monorepo paths](https://render.com/docs/monorepo-support) depend on the service root. Check the [Free limits](https://render.com/docs/free) and [compute plan](https://render.com/docs/compute-plans) before proceeding. The documented trial offers 512 MB and 0.1 CPU. The workspace shares 750 free hours per month plus separate bandwidth and build quotas. After 15 idle minutes a wake can take around a minute. Disk changes disappear on restart. Budget 90 seconds for the initial health or authenticated read and retry from the UI if needed. Render's [HTTP limit](https://render.com/docs/render-vs-vercel-comparison) is 100 minutes. Extraction returns 202 and continues within the process. A request limit does not guarantee that a background task survives shutdown.
+
+Check [Vercel Hobby eligibility](https://vercel.com/legal/terms) and [private Git restrictions](https://vercel.com/docs/git) first. Confirm personal or non-commercial use. The repository is user-owned. Keep GitHub app access limited to this repository. The build follows [Vite SPA routing](https://vercel.com/docs/frameworks/frontend/vite) and [Node availability](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions). If Hobby is ineligible, evaluate [Cloudflare Pages Free](https://developers.cloudflare.com/pages/platform/limits/) separately before switching. No paid fallback is authorized.
+
+### Environment inventory
+
+Use provider settings. Keep all server-only values out of frontend builds. Local availability was checked without printing credentials. Retain existing values unless specified.
+
+| Name | Scope and sensitivity | Source | Local state and deployment |
+| --- | --- | --- | --- |
+| DB_HOST | Backend required, private | Supabase Connect, Session pooler host | Present, reuse |
+| DB_PORT | Backend required, configuration | Same connection | Present, reuse 5432 |
+| DB_NAME | Backend required, private | Same connection | Present, reuse |
+| DB_USER | Backend required, private | Same connection | Present, reuse pooler username |
+| DB_PASSWORD | Backend required, secret | Existing database credential | Present, reuse |
+| DB_SSLMODE | Backend required, configuration | TLS policy | Present, keep require or correctly configured stronger verification |
+| SUPABASE_URL | Backend required, public identifier | Existing project API settings | Present, reuse |
+| SUPABASE_SECRET_KEY | Backend required for private Storage, secret | Existing Supabase API keys | Present, reuse on backend only |
+| SUPABASE_PUBLISHABLE_KEY | Local integration tooling only, public | Same project API keys | Present, omit from Render runtime |
+| SUPABASE_STORAGE_BUCKET | Backend optional, configuration | Existing private bucket | Default artworks, omit or retain |
+| GEMINI_API_KEY | Backend required for combined extraction, secret | Existing free-tier Google AI Studio project | Present, reuse after checking quota |
+| GEMINI_MODEL | Backend optional, configuration | Existing model choice | Default gemini-3.1-flash-lite, retain |
+| TESSERACT_CMD | Backend optional, configuration | Linux executable lookup | No override, leave unset. Never copy a Windows path |
+| FRONTEND_ORIGIN | Backend required for cross-origin hosting, public | Stable Vercel production origin | Absent locally. Set exact HTTPS scheme and hostname without a path or trailing slash |
+| PORT | Backend provider setting, public | Render | Local Docker fallback 10000, let Render supply |
+| VITE_API_BASE_URL | Frontend required on Vercel, public | Render public service URL | Replace local /api with https://&lt;api-host&gt;/api |
+| VITE_SUPABASE_URL | Frontend required, public | Supabase project URL | Present, reuse |
+| VITE_SUPABASE_PUBLISHABLE_KEY | Frontend required, public | Supabase publishable key | Present, reuse |
+
+Vercel supplies `VERCEL=1` for the production configuration check. Frontend settings are compiled into the bundle and require a rebuild after changes. The Dockerfile supplies PATH, TMPDIR, PYTHONUNBUFFERED, PYTHONDONTWRITEBYTECODE, OMP_THREAD_LIMIT, OPENBLAS_NUM_THREADS and MALLOC_ARENA_MAX. No manual settings are needed for these. No secret build arguments are referenced. Keep access logs, browser traces and credential recording disabled.
+
+### Linux build and recovery gates
+
+From the repository root on an authorized Docker machine, test the no-secret image first.
+
+```sh
+docker build --platform linux/amd64 -t packproof-api:local backend
+docker run --rm packproof-api:local tesseract --list-langs
+docker run --rm --memory=512m --cpus=0.1 -e PORT=10000 -p 127.0.0.1:10000:10000 packproof-api:local
+```
+
+Check `/health` for liveness. Without database configuration `/health/db` should return 503. Corresponding readiness with real backend settings must return 200. The image uses [Bookworm Tesseract](https://packages.debian.org/bookworm/tesseract-ocr) and [English data](https://packages.debian.org/bookworm/tesseract-ocr-eng). Confirm actual OCR output and coordinates. Linux recognition can differ from Windows. Measure the entire container under representative and high-resolution workloads. See BUILD_LOG.md for Windows measurements. There is no local Docker runtime on the preparation machine.
+
+If the Linux trial fails, the verified Windows backend can support an attended demonstration with a separately authorized [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) at no additional hosting cost. It requires an awake machine, creates a public endpoint and has a temporary URL without an uptime guarantee. A URL change requires rebuilding the client. This fallback cannot guarantee continuous reviewer access. No tunnel was created.
+
+Keep one worker. The database pool has two connections, no overflow, a five-second checkout timeout, pre-ping and a ten-minute recycle. The [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres) uses port 5432. [Nano defaults](https://supabase.com/docs/guides/platform/compute-and-disk) include 60 database connections, 200 pooler clients and a pool size of 15. Client TLS was confirmed via libpq. The separate pooler-to-PostgreSQL hop reported no SSL in pg_stat_ssl. Confirm provider controls if an end-to-end TLS assurance is necessary.
+
+One extraction runs at a time, with up to 30 seconds to acquire its slot. Storage uses 25-second HTTP timeouts, OCR has a 45-second timeout and Gemini has a 45-second request timeout with one bounded retry for transient failures. A 429 is never retried automatically. Recheck [model pricing](https://ai.google.dev/gemini-api/docs/pricing) and [project quotas](https://ai.google.dev/gemini-api/docs/rate-limits) without enabling billing. OCR-only partial results cannot authorize print. Private preview links last 60 seconds. Retry preview to request a fresh URL.
+
+A hard stop may discard temporary files and the in-memory task. After five minutes an expired running lease appears interrupted. A designer can explicitly retry the latest attempt. The reservation closes stale rows and keeps previous evidence. Successful results are reused for unchanged inputs. Even with these guards, a provider request whose response was lost may consume quota again on manual retry. No background replay runs on boot.
+
+### Phase 9B sequence after authorization
+
+1. Confirm free accounts, quotas and GitHub access. Keep registration disabled. Use the latest reviewed commit. Validate Docker on Linux or use the first authorized Render build as the container gate.
+2. Configure Render with the backend settings. Leave FRONTEND_ORIGIN unset until the stable frontend URL is known. Verify both health endpoints, region, memory, startup logs and database access. Never run a migration or import automatically.
+3. Configure the Vercel production build with the three public variables, including the Render origin plus /api. Set the resulting stable frontend origin on Render and restart. Review the Supabase Auth Site URL and allowed redirects. Use only intended URLs. Email/password login does not require a new OAuth callback.
+4. Confirm preflight restrictions, login, refresh, private image access, artwork history, dashboard, historical reports, authenticated CSVs and logout across real origins. Preserve the existing A02 pair.
+5. On a separate fictional artwork verify fresh extraction, OCR quality, recovery after interruption, validation, rejection, revision and all five human approvals using the six accounts. Verify after restart and after idle wake. If memory or timeouts fail, pause release, review measurements and roll back to the verified revision without changing hosted data. No paid upgrades.

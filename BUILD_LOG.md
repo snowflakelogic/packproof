@@ -403,3 +403,9 @@ ESLint, Prettier, 19 Vitest and all 16 Chrome tests passed. Repeated three Chrom
 ### Container context review
 
 Replaced a recursive Python inclusion with explicit extraction and validation directory entries to avoid relying on traversal of excluded parents. Simulated path checks covered required source files and excluded private files. A second Windows minimal-context health check passed. Docker context execution still needs a Linux builder.
+
+### 9A verification boundary
+
+204 Pytest, 19 Vitest and 16 Playwright cases passed (239 distinct). Ruff, ESLint, formatting, compilation, build, Python and npm consistency, Alembic checks and local credential scans passed. All twelve application schema table fingerprints matched the pre-9A baseline. Confirmed unchanged A02 hashes, cached extraction evidence, four reports and initialized history, private Storage, disabled signups, RLS, revoked grants and four enabled triggers. Replaying the saved evidence reproduced the unchanged 19-row submission. No migrations, external publication, new model calls or paid services. Incremental paid cost $0.
+
+Render Free is a candidate for this challenge demo. The published 0.1 CPU allocation suggests roughly nine seconds for 0.91 CPU-seconds of OCR at a constant one-tenth core, before I/O or load. This is an estimate. Neither the 45-second OCR deadline nor the 512 MB ceiling was tested on Render. Windows Tesseract 5.4 and Debian Bookworm 5.3 can differ. The image build, actual Linux runtime, resource limits, wake from idle, real service restart, fresh Gemini extraction and six-account deployed review remain Phase 9B gates. See the README for the provider references and setup sequence. The personal Git repository is eligible for the private repository path subject to account ownership and the terms of Vercel Hobby. No eligibility decision was made on behalf of the applicant.
