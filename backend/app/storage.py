@@ -31,6 +31,12 @@ class Storage:
         except httpx.HTTPError:
             raise HTTPException(503, "Storage unavailable") from None
 
+    def download(self, path: str) -> bytes:
+        response = self.request("GET", f"object/authenticated/{self.bucket}/{path}")
+        if not response.is_success:
+            raise HTTPException(502, "Artwork download failed")
+        return response.content
+
     def upload(self, path: str, data: bytes, mime: str):
         response = self.request(
             "POST",

@@ -4,16 +4,20 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     MetaData,
     Numeric,
     String,
     UniqueConstraint,
     func,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -163,3 +167,52 @@ class ArtworkVersion(Base):
     status: Mapped[str] = mapped_column(String(32), server_default="uploaded")
     artwork: Mapped[Artwork] = relationship(lazy="raise")
     uploader: Mapped[Profile] = relationship(lazy="raise")
+
+
+class ExtractionRun(Base):
+    __tablename__ = "extraction_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running','success','partial','failed')", name="run_state"
+        ),
+        CheckConstraint("length(image_hash)=64", name="run_digest"),
+        CheckConstraint("duration_ms IS NULL OR duration_ms>=0", name="elapsed"),
+        CheckConstraint(
+            "(status='running' AND finished_at IS NULL) OR "
+            "(status<>'running' AND finished_at IS NOT NULL)",
+            name="run_finished",
+        ),
+        Index("ix_run_history", "version_id", "started_at"),
+        Index(
+            "uq_active_extraction",
+            "version_id",
+            unique=True,
+            postgresql_where=text("status='running'"),
+            sqlite_where=text("status='running'"),
+        ),
+        Index(
+            "uq_success_extraction",
+            "version_id",
+            "image_hash",
+            "pipeline",
+            "model",
+            unique=True,
+            postgresql_where=text("status='success'"),
+            sqlite_where=text("status='success'"),
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("artwork_versions.id"))
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey("profiles.user_id"))
+    image_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(80))
+    pipeline: Mapped[str] = mapped_column(String(48))
+    status: Mapped[str] = mapped_column(String(16))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None]
+    error: Mapped[str | None] = mapped_column(String(48))
+    result: Mapped[dict | None] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
+        deferred=True,
+    )
