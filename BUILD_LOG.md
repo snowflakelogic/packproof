@@ -253,3 +253,9 @@ The 13 valid full responses reported 23,560 tokens combined. The separate initia
 The API uses one processing slot per worker with a 30-second wait. It has no durable queue. The SDK gets one attempt per call with a 45-second timeout. Transport and selected server failures receive one more attempt after two seconds. A 429 stops immediately to conserve quota. A failed or incomplete run can be retried intentionally. The designer confirms synthetic input, which is a user declaration and cannot prove provenance. Recheck settings before sharing externally.
 
 OCR localization can confuse duplicates, small typography and similar characters. Model transcription may merge or split related declarations. Confidence is an average of Tesseract word scores for each matched span. Neither a complete run nor an absent field proves compliance. Next implement content-based product matching and deterministic, rule-referenced findings with uncertainty retained. Approval workflow, final reports and deployment are still pending.
+
+## Phase 6 · Deterministic checks
+
+A designer can select the wrong product or supply an artwork with a wrong price. The matcher therefore ranks the entire catalogue before comparing the selected code. The title contributes up to 80 points. An ordered ingredient match adds 10, the variant 6 and price and quantity 2 each. A nonexact title needs at least 85 similarity, variant or ingredient support, and a six-point lead. These conservative thresholds are heuristics. A unique exact title still needs to lead the ranking. Distinct observed names force review.
+
+All 13 saved real extractions matched their visually identified products with no selected code supplied. The misspelled title scored 98.11 similarity. No reference text replaced the actual reading. 106 backend tests passed, including near matches and conflicts.
