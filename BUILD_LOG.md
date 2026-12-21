@@ -349,3 +349,7 @@ Final checks passed with 189 Pytest, 18 Vitest and 14 Chrome tests. Ruff lint an
 ## Phase 8 • Baseline
 
 The initial regression exposed two successful competing decisions in one SQLite test. The previous implementation relied on the earlier cursor check and PostgreSQL locking. Rechecking the expected cursor and role immediately before appending history closed the stale-read path. Added a deterministic regression. Pytest 190 passed, Vitest 18 and Chromium 14 passed at baseline. Replayed saved evidence without another model request. The 19 submission rows matched.
+
+### A. Version exports
+
+Added authenticated report history and downloads from saved checks only. The current check uses workflow evidence selection. Historical IDs must belong to this version and image. Incomplete extraction cannot produce NONE. Manual items have their own classification. Standard UTF-8 CSV quoting preserves line breaks and currency. Prefix risky cells with an apostrophe and use only server IDs and version numbers in filenames. Pytest 194 passed including isolated history, permissions and spreadsheet safety. Ruff and dependency consistency passed.
