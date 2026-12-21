@@ -383,3 +383,11 @@ Measured local Windows working sets with a sampling monitor at approximately 15 
 After the change, sampled MiB were 127.1 importing dependencies, 133.0 idle after a real Uvicorn health request, 145.4 decoding, 152.3 preprocessing and 209.5 combined during OCR including up to 57.3 for the child. Tesseract and TSV parsing took 0.80–1.05 seconds locally. SDK processing with mocked HTTP and cached transcripts reached 145.4 MiB, as did local validation and CSV rendering. No live AI requests. These figures exclude Linux overhead, production network conditions and concurrent traffic.
 
 Fixed extraction lease checks and elapsed time for non-UTC database sessions. Stale attempts now also stop appearing active on the dashboard. Explicit retry remains required. 201 Pytest tests, Ruff and package checks passed.
+
+### Docker and origin controls
+
+Verified the official Python 3.14.7 slim Bookworm and uv 0.12.21 amd64 manifests. Docker Hub’s tags API supplied the Python digest after the registry connection failed. Checked Debian runtime package listings and uv's locked wheel-only Linux dry run. The non-root image runs a single Uvicorn worker, uses a private temporary directory and tests English OCR availability at build time. No automatic provisioning, import or migration.
+
+Added an exact optional HTTPS origin, explicit methods and headers, no cookies, and /api/health for direct SPA requests previously rewritten by Vite. 204 Pytest tests passed including denied preflights and authentication with an allowed origin. Ruff and installed dependency checks passed. Static startup command checks and the Docker health probe ran on a temporary Windows copy without challenge files or local settings. Health was ready after 1.61 seconds. Missing settings returned a sanitized 503 on database readiness. Linux startup and memory remain unverified.
+
+Read-only checks confirmed TLS in the client driver on the Session Pooler connection. PostgreSQL reported no SSL on the separate provider-side hop. Confirm that boundary with Supabase if end-to-end transport encryption is required. No connection settings were changed.

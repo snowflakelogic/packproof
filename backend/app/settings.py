@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -13,6 +13,31 @@ class Environment(BaseSettings):
         extra="ignore",
         hide_input_in_errors=True,
     )
+
+
+class WebSettings(Environment):
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+    frontend_origin: str | None = None
+
+    @field_validator("frontend_origin")
+    @classmethod
+    def exact_https_origin(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = HttpUrl(value)
+        if (
+            parsed.scheme != "https"
+            or not parsed.host
+            or "*" in parsed.host
+            or parsed.username
+            or parsed.password
+            or parsed.path != "/"
+            or parsed.query is not None
+            or parsed.fragment is not None
+            or str(parsed) != value + "/"
+        ):
+            raise ValueError("Use one exact HTTPS origin without a trailing slash")
+        return value
 
 
 class AuthSettings(Environment):

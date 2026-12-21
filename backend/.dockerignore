@@ -1,0 +1,13 @@
+# Deny by default. Build only from the backend directory.
+**
+!pyproject.toml
+!uv.lock
+!.python-version
+!app/
+app/**
+!app/**/*.py
+app/provision.py
+app/seed.py
+**/__pycache__/
+**/.private/
+**/.env*
