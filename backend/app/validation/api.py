@@ -54,6 +54,11 @@ def saved(row: ValidationRecord, version_id: UUID) -> SavedReport:
     )
 
 
+def catalog_digest(details: list[ProductDetail], selected: str) -> str:
+    inputs = [selected, [p.model_dump(mode="json") for p in details]]
+    return sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
 def current(
     session: Session,
     artwork_id: UUID,
@@ -78,8 +83,7 @@ def current(
     if not selected:
         raise HTTPException(409, "Catalogue unavailable")
     details = [ProductDetail.model_validate(p) for p in products]
-    inputs = [selected, [p.model_dump(mode="json") for p in details]]
-    digest = sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    digest = catalog_digest(details, selected)
     key = dict(run_id=run_id, engine=ENGINE, catalog_sha256=digest)
     query = select(ValidationRecord).filter_by(**key)
     previous = session.scalar(query)

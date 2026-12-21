@@ -93,9 +93,15 @@ def millis(start, end):
 
 def evidence(db, version):
     run = service.current(db, version.id, config().gemini_model)
+    saved = None
+    if run and run.status in ("partial", "success"):
+        saved = current(db, version.artwork_id, version.id, run.id)
+    return evidence_state(run, saved)
+
+
+def evidence_state(run, saved):
     if not run or run.status not in ("partial", "success"):
         return None, "Complete extraction and packaging checks first."
-    saved = current(db, version.artwork_id, version.id, run.id)
     if run.status != "success":
         return saved, "Incomplete evidence. Retry extraction."
     if not saved:
@@ -105,10 +111,20 @@ def evidence(db, version):
 
 def inspect_review(db: Session, version: ArtworkVersion, user_id: UUID, role: Role):
     review = db.get(Review, version.id)
-    if not review or review.artwork_id != version.artwork_id:
-        raise HTTPException(409, "Review unavailable")
+    return review_view(
+        version,
+        user_id,
+        role,
+        review,
+        timeline(history(db, version.id)),
+        evidence(db, version),
+        datetime.now(UTC),
+    )
+
+
+def timeline(rows) -> list[Event]:
     events = []
-    for row in history(db, version.id):
+    for row in rows:
         event = Event.model_validate(row)
         # PostgreSQL can return a session offset. SQLite loses timezone metadata.
         stamp = event.occurred_at
@@ -119,16 +135,21 @@ def inspect_review(db: Session, version: ArtworkVersion, user_id: UUID, role: Ro
             event.started_at = events[-1].occurred_at
             event.duration_ms = millis(event.started_at, event.occurred_at)
         events.append(event)
+    return events
+
+
+def review_view(version, user_id, role, review, events, check, now) -> Workflow:
+    if not review or review.artwork_id != version.artwork_id:
+        raise HTTPException(409, "Review unavailable")
     state = review.state
     if not events or events[-1].resulting != state:
         raise HTTPException(409, "Refresh review history")
     pending = state in STAGES
     responsible = state if pending else Role.DESIGNER if state == "rejected" else None
     can_act = pending and role == state
-    now = datetime.now(UTC)
     start = events[-1].occurred_at if pending else None
     end = next((e.occurred_at for e in events if e.resulting not in STAGES), now)
-    saved, block = evidence(db, version)
+    saved, block = check
     report_id = saved.id if saved else None
     needs_note = False
     if saved:

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.artworks import router as artwork_router
 from app.auth import router as auth_router
+from app.dashboard import router as dashboard_router
 from app.database import DatabaseSession, unavailable
 from app.extraction.api import router as extraction_router
 from app.products import router
@@ -21,6 +22,7 @@ app.include_router(extraction_router)
 app.include_router(validation_router)
 app.include_router(review_router)
 app.include_router(report_router)
+app.include_router(dashboard_router)
 
 
 class HealthResponse(BaseModel):

@@ -62,7 +62,7 @@ def current(session: Session, version_id: UUID, model: str) -> Run | None:
             ExtractionRun.pipeline == PIPELINE,
             ExtractionRun.model == model,
         )
-        .order_by(ExtractionRun.started_at.desc())
+        .order_by(ExtractionRun.started_at.desc(), ExtractionRun.id.desc())
         .limit(1)
     )
     return Run.model_validate(row) if row else None

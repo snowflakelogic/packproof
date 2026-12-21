@@ -353,3 +353,7 @@ The initial regression exposed two successful competing decisions in one SQLite 
 ### A. Version exports
 
 Added authenticated report history and downloads from saved checks only. The current check uses workflow evidence selection. Historical IDs must belong to this version and image. Incomplete extraction cannot produce NONE. Manual items have their own classification. Standard UTF-8 CSV quoting preserves line breaks and currency. Prefix risky cells with an apostrophe and use only server IDs and version numbers in filenames. Pytest 194 passed including isolated history, permissions and spreadsheet safety. Ruff and dependency consistency passed.
+
+### B. Reporting API
+
+Grouped versions in SQL and ranked runs by time and ID. Shared workflow and catalogue logic avoids treating a clean check as print permission. The isolated query count stayed constant from one to seven artworks. Pytest 198 passed with Ruff and dependency checks. Real hosted reads via local FastAPI as designer and design lead showed one pending revision, manual attention and no print authorization. Four snapshot exports matched after restarting FastAPI. I initially counted Alembic separately in the verification script. The actual twelve tables include alembic_version. Digests of all twelve were unchanged.
