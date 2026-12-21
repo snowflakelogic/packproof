@@ -196,11 +196,29 @@ test('private live workspace opens a revision and its original', async ({
     })
     await page.getByRole('button', { name: /MRP.*449/ }).click()
     await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
+    if (process.env.LIVE_VALIDATION === '1') {
+      const panel = page.getByLabel('Packaging checks')
+      await expect(panel).toContainText('No confirmed issues')
+      await expect(panel).toContainText('Verify uncertain readings')
+      await expect(panel).toContainText('Product match · P2')
+    }
   }
   await versions.last().click()
   await visibleImage(page, 'Artwork version 1')
   if (process.env.LIVE_EXTRACTION === '1') {
     await expect(page.getByTestId('ocr-highlight')).toHaveCount(0)
+    if (process.env.LIVE_VALIDATION === '1') {
+      const panel = page.getByLabel('Packaging checks')
+      await expect(panel).toContainText('Rule 1.3 · Issue', { timeout: 15000 })
+      await expect(panel.locator('article')).toContainText(
+        /Observed.*499.*Expected.*449/,
+      )
+      await panel.getByRole('button', { name: /Locate rule 1.3/ }).click()
+      await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
+      await panel.getByText('Text size evidence').click()
+      await panel.getByRole('button', { name: /MRP .*px/ }).click()
+      await expect(page.getByTestId('ocr-highlight')).toHaveCount(1)
+    }
     await page.getByRole('button', { name: /MRP.*499/ }).click()
     await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
     await page.getByText('Raw OCR text').click()
@@ -228,6 +246,44 @@ test('designer starts, polls, inspects a partial reading, handles a failed retry
 }) => {
   await fakeSession(page, 200, 'designer')
   let starts = 0
+  let attempts = 0
+  await page.route(root + '/art/versions/v1/validation**', (r) => {
+    if (r.request().method() === 'GET')
+      return r.fulfill({ body: 'null', contentType: 'application/json' })
+    expect(r.request().postDataJSON()).toEqual({ run_id: 'r' })
+    if (++attempts === 1) return r.fulfill({ status: 503 })
+    return r.fulfill({
+      json: {
+        created_at: '2026-12-21T01:10:10Z',
+        run_id: 'r',
+        version_id: 'v1',
+        report: {
+          engine: 'fixture',
+          outcome: 'review',
+          measurements: [],
+          uncertain_fields: ['mrp'],
+          match: {
+            state: 'unresolved',
+            selected_code: 'T1',
+            matched_code: null,
+            candidates: [],
+          },
+          findings: [
+            {
+              rule: '1.3',
+              code: 'VERIFY_MRP',
+              level: 'review',
+              field: 'mrp',
+              observed: 'Rs 42',
+              expected: 'MRP Rs X',
+              detail: 'Inspect label',
+              boxes: [{ x: 0.3, y: 0.2, w: 0.4, h: 0.1 }],
+            },
+          ],
+        },
+      },
+    })
+  })
   const payload = {
     id: 'r',
     version_id: 'v1',
@@ -314,6 +370,17 @@ test('designer starts, polls, inspects a partial reading, handles a failed retry
     page.getByText('Gemini quota reached.', { exact: false }),
   ).toBeVisible()
   await page.getByRole('button', { name: /MRP.*42/ }).click()
+  const panel = page.getByLabel('Packaging checks')
+  await expect(panel).toContainText('Partial evidence')
+  const check = panel.getByRole('button', { name: 'Run packaging checks' })
+  await check.click()
+  await expect(panel.getByRole('alert')).toContainText('Could not run checks')
+  await check.click()
+  await expect(panel).toContainText('Manual review')
+  await expect(panel).toContainText('Evidence inconclusive')
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await panel.getByRole('button', { name: /Locate rule 1.3/ }).click()
+  await expect(page.getByTestId('ocr-highlight')).toHaveCount(1)
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 780 })
     const rect = await page

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle, ScanText, ScanLine } from 'lucide-react'
 import { libraryUrl, type Version } from './artwork'
 import { authorizedGet, authorizedRequest } from './session'
+import { Validation } from './Validation'
 
 interface Run {
   id: string
@@ -39,7 +40,9 @@ interface Payload {
 
 export interface Selection {
   version: string
-  item: Reading
+  item: Pick<Reading, 'field' | 'raw'> & {
+    evidence: { box: Reading['evidence'][number]['box'] }[]
+  }
   related?: Reading['evidence']
 }
 
@@ -260,6 +263,13 @@ export function Extraction({
   onSelect: (selection?: Selection) => void
 }) {
   const [confirmed, setConfirmed] = useState(false)
+  function locate(selection: Selection) {
+    onSelect(selection)
+    if (window.matchMedia('(max-width: 1023px)').matches)
+      document
+        .getElementById('source-image')
+        ?.scrollIntoView({ block: 'center' })
+  }
   const cache = useQueryClient()
   const url =
     libraryUrl +
@@ -394,14 +404,19 @@ export function Extraction({
                   {payload.data.result.transcript ? run.model : 'OCR only'} ·{' '}
                   {((run.duration_ms ?? 0) / 1000).toFixed(1)} s
                 </p>
-                <p className="mt-3 text-xs font-medium">
-                  Transcription only. Packaging checks are pending.
-                </p>
+                <Validation
+                  key={run.id}
+                  version={version}
+                  runId={run.id}
+                  partial={run.status === 'partial'}
+                  locate={locate}
+                />
+                <h3 className="mt-5 font-semibold">Extracted text</h3>
                 <Inspector
                   payload={payload.data}
                   selected={selected}
                   choose={(item) => {
-                    onSelect({
+                    locate({
                       version: version.id,
                       item,
                       related: ingredientMatches(
@@ -409,10 +424,6 @@ export function Extraction({
                         payload.data.result.fields,
                       ),
                     })
-                    if (window.matchMedia('(max-width: 1023px)').matches)
-                      document
-                        .getElementById('source-image')
-                        ?.scrollIntoView({ block: 'center' })
                   }}
                 />
               </>
