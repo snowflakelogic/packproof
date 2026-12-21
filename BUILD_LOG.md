@@ -361,3 +361,15 @@ Grouped versions in SQL and ranked runs by time and ID. Shared workflow and cata
 ### C. Workspace
 
 Added a responsive dashboard, stage queues, timing cards, current defect breakdown and a version-specific report selector. Reused artwork evidence highlighting and sign-in checks. TanStack Query refreshes after changes and when returning to the dashboard. Chrome passed 16 scenarios including the live designer’s actual downloads, original MRP evidence, a historical check and mobile layout. Synthetic scenarios cover loading, retries, filtering and failed downloads. Vitest 19 passed. ESLint, Prettier, TypeScript and Vite passed.
+
+### D. Verification and limits
+
+Final results were 199 Pytest, 19 Vitest and 16 Chrome tests (234 passed). Ruff lint and format, ESLint, Prettier, TypeScript, Vite production build, Python lock and installed packages, npm dependency tree, Alembic metadata and reporting OpenAPI checks passed. Isolated API tests cover the clean NONE path, wrong parent, manual evidence, active profiles, duplicate historical reports, all stages and a print hold after catalogue change. The clean case used controlled validation output. It also fails if a reporting read invokes the validator, OCR or model.
+
+Direct hosted SQL agreed with the authenticated dashboard. The single current artwork is v2 of two versions and awaits Design Lead. It has four manual signals and zero confirmed defects. The superseded original retains MRP_MISMATCH and five manual signals. Hosted history has initialization events only. Completed averages are unavailable there. The decision and timing tests used isolated data. Real browser downloads covered both versions and earlier engine evidence. No hosted application rows were changed.
+
+The private bucket, disabled registration, RLS on all twelve schema tables including Alembic, four enabled immutability guards, restricted grants, original hashes and saved extraction snapshots were verified. Alembic remains at 0006_review_history. The credential scans covered tracked files, outgoing changes and built assets. No dependencies were added.
+
+A replay of thirteen saved inputs found 16 confirmed issues, four review findings, ten located issues and 34 measurements. The reviewed submission retained exactly artwork,error_type,detail and 19 data rows for twelve originals, including three NONE rows and excluding the revision. The runtime manual rows also include uncertain readings. No new Gemini requests. Incremental paid cost was $0.
+
+The dashboard reads full event history in memory and refreshes periodically. Larger workspaces may require pagination. No deployment was attempted. Phase 9 requires free-tier Linux OCR with English data, environment separation, verified cross-origin login and downloads, private database and Storage access, fresh fictional extraction, interruption recovery and all six roles completing a deployed workflow.

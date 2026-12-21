@@ -2,7 +2,7 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 7 adds sequential human approval and a version-specific audit trail.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect the evidence, run checks and compare versions. A check never authorizes printing. Only the final Print Vendor confirmation can authorize printing. In-app CSV export remains pending.
+**Phase 8 adds an operations dashboard and downloadable version reports.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect evidence, run checks, compare versions and download completed checks. Only the final Print Vendor confirmation in the five-stage workflow can authorize printing.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -206,6 +206,39 @@ Send the last GET's `cursor` and `report_id` (null when absent), plus `comment` 
 
 Review events use server UTC timestamps. A pending duration starts at submission or the preceding approval. Total duration stops at the first terminal transition. Older uploads received an initialization event at migration time. Historical uploads without a known start have no inferred duration.
 
+### Dashboard and reporting
+
+Sign in and select **Dashboard**. Choose a count or use the queue selector to open an artwork. Reviewers can jump to **Awaiting my review**. Designers can open returns for revision. The dashboard refreshes on entry, focus, manual refresh and every minute while visible, or every five seconds during active extraction. Uploads, extraction, checks and review decisions invalidate cached summaries. Refresh before relying on a recently changed queue. The API checks permission again at decision time.
+
+| Metric | Definition |
+| --- | --- |
+| Artworks and versions | One row per artwork using its highest version number. Total versions includes all revisions. |
+| Awaiting review | Current state is one of the five reviewer stages, even if checks still block approval. The personal queue uses the server’s permission to act on that stage. |
+| Returned to design | Current version rejected. The designer must submit a revision. |
+| Ready to print | Current version ID equals the workflow’s printable_version_id. Previously approved versions with changed evidence are held. |
+| Awaiting checks | No successful current extraction with a matching saved report. Failed, partial and running attempts belong here. Missing counts remain unavailable. |
+| Confirmed issues and no confirmed issues | Completed checks split by presence of at least one issue. The charts count individual confirmed findings by error code and rule chapter. Bar lengths are relative to the largest count in each chart. |
+| Manual review | Completed check has manual items. This can overlap either confirmed category. Human notes leave automated uncertainties intact. |
+| Last activity | Latest upload, stage event, current extraction start or finish, or current check timestamp for that version. |
+| Stage workload | Current pending count and oldest elapsed wait since stage entry. Decisions count approvals plus rejections across all versions. Rejections are shown separately. Mean and longest completed durations use recorded stage entry to decision, excluding pending, initialization and supersession as decisions. Missing durations display a dash. |
+| Version duration | First known entry through the first terminal event, or through server observation time while pending. Inspect older versions in **Version history**. Times use server timestamps and display in the browser’s local time zone. |
+
+FastAPI reads PostgreSQL on demand. SQL groups by artwork and ranks runs of the configured model and pipeline by start time then ID. The current check must match the image hash, run, validation engine and catalogue digest including the selected product. Batches of checks and ordered events feed the same workflow calculations as the detail view. No dashboard tables, workers or extra model requests are needed. The full queue and event history are processed in memory at challenge scale.
+
+| Authenticated GET | Result |
+| --- | --- |
+| `/api/v1/dashboard` | Current queue, counts, defect breakdowns and stage timings |
+| `/api/v1/artworks/{artwork_id}/versions/{version_id}/reports` | Check index including historical snapshots |
+| `/api/v1/artworks/{artwork_id}/versions/{version_id}/reports/check.csv` | Current UTF-8 CSV. Add `?report_id={uuid}` for a specific saved check |
+
+Choose **Check reports & CSV** on the selected version. Pick a snapshot to inspect its engine, product match, timestamp, findings and available image evidence. The human state shown belongs to the version. Review history identifies each decision’s exact report. **Download CSV** uses an authenticated request and a temporary browser URL. A mismatched parent or snapshot returns 404. Missing checks and incomplete extractions cannot be exported and return 409. Downloads are private and marked no-store. Protect downloaded local copies.
+
+The header is `artwork,error_type,detail`. The first column identifies the file, artwork and version. Confirmed defects retain their saved rule order and classifications. Each review finding gets a `MANUAL_REVIEW` row, followed by distinct uncertain fields in sorted order unless already covered by a review finding. An unresolved match also prevents a clean result. Only a completed, matched check without findings or uncertainty gets `NONE`. This conveys no print permission.
+
+The CSV writer quotes separators, quotes and line breaks. A leading apostrophe protects cells beginning with formula operators, controls or invisible formatting characters, including after whitespace and Unicode compatibility normalization. Import as UTF-8 text. Use the original snapshot for exact unprefixed data. Attachment names contain server identifiers and version numbers only.
+
+The separately reviewed submission [output/check_results.csv](output/check_results.csv) covers the twelve original images. It excludes the revised image and keeps manual findings separate. Runtime downloads preserve uncertainty even when the submission has a reviewed NONE row.
+
 ### Start the client
 
 In a second terminal at the repository root, run the following.
@@ -259,6 +292,8 @@ Set `$env:LIVE_VALIDATION = '1'` together with all three live flags to inspect t
 
 Set `$env:LIVE_REVIEW = '1'` with the other live flags only for the initialized A02 demonstration pair before decisions. This checks that the previous version is historical, the current one awaits Design Lead, and the designer cannot approve. Use disposable records for write scenarios. The API tests use SQLite, synthetic identities and controlled evidence. PostgreSQL-specific verification is documented in the build log.
 
+Set `$env:LIVE_REPORTS = '1'` with the other live flags for the original two-version demonstration workspace with both saved engine revisions. This checks real dashboard reads, original and revised files, historical report selection and browser downloads. It does not request extraction or submit decisions.
+
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
 ## Repository guide
@@ -272,4 +307,4 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is Phase 8 - Dashboard, reports and CSV export. Original input files, credentials and local runtime data stay out of version control.
+The next milestone is Phase 9, hosting and deployment, pending authorization. Verify free-tier resource limits, Linux Tesseract and English data, environment separation, HTTPS origin configuration, frontend routing, API connectivity, authentication and authenticated CSV delivery. Verify real PostgreSQL and private Storage connectivity, fresh Gemini extraction on fictional input, interruption recovery and a complete six-account approval cycle on disposable data. Original input files, credentials and local runtime data stay out of version control.

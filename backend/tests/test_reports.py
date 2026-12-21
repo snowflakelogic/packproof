@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from test_artworks import create
 from test_artworks import workspace as workspace
 from test_extraction import CONFIG
 from test_runs import ready as ready
@@ -16,6 +17,7 @@ from app.extraction.gemini import ProviderFailure
 from app.main import app
 from app.models import Product, Profile
 from app.reports import render, safe_cell
+from app.validation import api
 from app.validation.report import Finding, Report
 
 
@@ -137,6 +139,53 @@ async def test_scoped_reports(ready, monkeypatch):
     monkeypatch.delitem(app.dependency_overrides, verify_identity)
     for path in (base, csv_url, old):
         assert (await client.get(path)).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_clean_snapshot_requires_complete_evidence_and_correct_parent(
+    ready, monkeypatch
+):
+    client, _, _, _, (first, second) = ready
+    monkeypatch.setattr("app.reviews.config", lambda: CONFIG)
+    url, body = await analyze(client, first)
+    original = api.validate
+
+    def clean(*args):
+        report = original(*args)
+        report.match.matched_code = report.match.selected_code
+        report.match.state = "matched"
+        report.outcome = "no_findings"
+        report.findings = []
+        report.uncertain_fields = []
+        return report
+
+    monkeypatch.setattr(api, "validate", clean)
+    check = (await client.post(url, json=body)).json()
+    export = first.removesuffix("extraction") + "reports/check.csv"
+    other = (await create(client)).json()
+    wrong = export.replace(url.split("/")[-4], other["artwork_id"])
+    assert (
+        await client.get(wrong, params={"report_id": check["id"]})
+    ).status_code == 404
+
+    def unexpected(*args):
+        pytest.fail("Reporting must not reprocess evidence")
+
+    with monkeypatch.context() as scope:
+        scope.setattr(api, "validate", unexpected)
+        scope.setattr(service, "transcribe", unexpected)
+        scope.setattr(service, "recognize", unexpected)
+        [row] = parsed((await client.get(export)).content)
+        assert row[1] == "NONE"
+        dashboard = (await client.get("/api/v1/dashboard")).json()
+    # The clean snapshot belongs to v1. Both current versions still need checks.
+    assert dashboard["awaiting_checks"] == 2
+    assert dashboard["printable"] == dashboard["no_confirmed"] == 0
+    latest, body = await analyze(client, second)
+    assert (await client.post(latest, json=body)).status_code == 200
+    dashboard = (await client.get("/api/v1/dashboard")).json()
+    assert dashboard["no_confirmed"] == 1
+    assert dashboard["printable"] == dashboard["with_manual"] == 0
 
 
 @pytest.mark.anyio
