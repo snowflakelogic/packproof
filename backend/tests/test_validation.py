@@ -241,6 +241,39 @@ def test_ocr_only_restricted_word_gets_context_review():
     assert any(f.code == "VERIFY_CLAIM_CONTEXT" and f.boxes for f in report.findings)
 
 
+def test_weak_spelling_and_contact_cannot_be_confirmed():
+    report = check(
+        headings=["Directons"],
+        unreadable=["headings"],
+        product_name=["Sea Mist Face Serun"],
+        ambiguous=["product_name"],
+    )
+    assert not issues(report)
+    assert sum(f.rule == "2.2" for f in report.findings) == 2
+    report = check(customer_care=[], directions=["Write to help@example.invalid"])
+    assert any(f.rule == "1.10" and f.level == "review" for f in report.findings)
+
+
+def test_equivalence_preserves_qualifiers():
+    p = product()
+    p.approved_claims[0].claim = "Helps reduce the look of lines"
+    assert not any(
+        f.rule == "3.1"
+        for f in check(
+            master=p, claims=["Helps to reduce the appearance of lines"]
+        ).findings
+    )
+    for changed in (
+        "Reduces the appearance of lines",
+        "Unscented",
+        "No added fragrance",
+    ):
+        assert any(
+            f.rule == "3.1" and f.level == "review"
+            for f in check(master=p, claims=[changed]).findings
+        )
+
+
 def test_missing_contact_or_pin():
     report = check(manufacturer_address=["Lane 1, New Town, Example City"], pin_code=[])
     assert any(f.rule == "1.8" for f in issues(report))
@@ -331,4 +364,63 @@ def test_unseen_single_panel_with_local_ocr(label):
     report = validate(result, [product()], "TA")
     assert report.match.matched_code == "TA"
     assert label in source.raw_text
-    assert any(f.code == "MRP_MISMATCH" for f in issues(report)) == ("230" in label)
+    assert [f.code for f in issues(report)] == (
+        ["MRP_MISMATCH"] if "230" in label else []
+    )
+    # Commas and descenders leave no clean baseline on this three-word list.
+    assert {f.field for f in report.findings if f.code == "VERIFY_TYPE_SIZE"} == {
+        "net_quantity",
+        "mrp",
+    }
+
+
+def test_unseen_two_panel_with_reordered_sections_and_wrong_selection():
+    image = Image.new("RGB", (1500, 850), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=32)
+    values = {**DATA, "net_quantity": ["30 g"], "claims": ["Guaranteed hydration"]}
+    for x, lines in [
+        (40, ["Sea Mist Face Serum", "with Zinc", "Guaranteed hydration", "30 g"]),
+        (
+            700,
+            [
+                "Caution",
+                "External use only.",
+                "Ingredients",
+                "Water, Zinc, Glycerin.",
+                "Batch No. Z19",
+                "Expiry 05/2028",
+                "Mfg. Date 04/2026",
+                "MRP Rs 200.00 Inclusive of all taxes",
+                "Directions",
+                "Apply once daily.",
+                "Manufactured by Example Labs",
+                "Lane 1, New Town, Example City 123456",
+                "Mfg. Lic. No. X123",
+                "help@example.invalid",
+            ],
+        ),
+    ]:
+        for i, line in enumerate(lines):
+            draw.text((x, 30 + i * 55), line, fill="black", font=font)
+    buf = BytesIO()
+    image.save(buf, format="PNG")
+    source = recognize(buf.getvalue(), CONFIG)
+    transcript = Transcript(**sample(**values))
+    data = Result(
+        ocr=source,
+        transcript=transcript,
+        fields=reconcile(source, transcript),
+        tokens=None,
+    )
+    report = validate(
+        data, [product(), product("TB", "Sea Mist Hair Oil", "Original")], "TB"
+    )
+    assert (
+        report.match.state == "selection_conflict" and report.match.matched_code == "TA"
+    )
+    assert {f.code for f in issues(report)} == {
+        "ABSOLUTE_CLAIM",
+        "NET_QUANTITY_MISMATCH",
+    }
+    assert all(f.boxes and f.boxes[0].x < 0.5 for f in issues(report))

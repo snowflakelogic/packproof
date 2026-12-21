@@ -17,6 +17,9 @@ PRICE = re.compile(
     re.I,
 )
 TAX = "inclusive of all taxes"
+CONTACT = re.compile(
+    r"[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?<!\d)(?:\+?\d[ ()-]*){7,15}(?!\d)", re.I
+)
 
 
 def context(c: Checks, row: Reading) -> str:
@@ -285,12 +288,12 @@ def declarations(c: Checks):
     manufacturer(c)
     key = "customer_care"
     label = "Customer care email or phone"
-    if not c.missing("1.10", key, label):
+    hint = next(
+        (line.text for line in c.result.ocr.lines if CONTACT.search(line.text)), ""
+    )
+    if not c.missing("1.10", key, label, hint=hint):
         care = c.text(key)
-        if not (
-            re.search(r"[\w.+-]+@[\w.-]+\.[a-z]{2,}\b", care, re.I)
-            or re.search(r"(?<!\d)(?:\+?\d[ ()-]*){7,15}(?!\d)", care)
-        ):
+        if not CONTACT.search(care):
             c.add(
                 "1.10",
                 "INVALID_CUSTOMER_CARE",

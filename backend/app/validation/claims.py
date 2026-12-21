@@ -22,10 +22,14 @@ PHRASES = (
     (r"\b(?:free (?:from|of) soap|no soap)\b", "soap free"),
     (r"\b(?:suitable for|for) all skin types\b", "for all skin types"),
     (
-        r"\b(?:helps? (?:to )?reduce|reduces) the appearance of\b",
+        r"\bhelps? (?:to )?reduce the (?:appearance|look) of\b",
         "helps reduce the look of",
     ),
     (r"\b(?:non greasy formula|non greasy formulation)\b", "non greasy formula"),
+    (r"\blight weight\b", "lightweight"),
+    (r"\bdermatologist tested\b", "dermatologically tested"),
+    (r"\bnourishes the scalp\b", "nourishes scalp"),
+    (r"\b(?:for daily use|for everyday use)\b", "for daily use"),
 )
 
 
@@ -102,7 +106,12 @@ def claims(c: Checks):
                 for a in approved
             )
             review = uncertain or (
-                not changed and (similarity >= 52 or row.field == "variant")
+                not changed
+                and (
+                    similarity >= 52
+                    or row.field == "variant"
+                    or norm in ("unscented", "no added fragrance")
+                )
             )
             c.add(
                 "3.1",

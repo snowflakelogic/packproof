@@ -8,7 +8,8 @@ from app.extraction.ocr import Box
 from app.extraction.service import Result
 from app.validation.matching import Match, match
 
-ENGINE = "rules-1"
+# Bump whenever the interpretation of stored evidence changes.
+ENGINE = "rules-2"
 RULES = tuple(f"1.{i}" for i in range(1, 13)) + ("2.1", "2.2", "3.1", "3.2", "3.3")
 
 

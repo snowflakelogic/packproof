@@ -69,6 +69,14 @@ def identity(c: Checks):
         spelling = typo(title, p.product_name)
         supported = any(
             canonical(title) == canonical(" ".join(e.text for e in r.evidence))
+            and (
+                r.status == "extracted"
+                or (
+                    r.normalized != r.raw
+                    and r.status == "ambiguous"
+                    and all((e.confidence or 0) >= 65 for e in r.evidence)
+                )
+            )
             for r in c.rows(field)
         )
         c.add(
@@ -157,5 +165,6 @@ def headings(c: Checks):
                 "Heading is close to a standard section label.",
                 observed=r.raw,
                 boxes=[e.box for e in r.evidence],
-                review=not any(canonical(e.text) == text for e in r.evidence),
+                review=r.status != "extracted"
+                or not any(canonical(e.text) == text for e in r.evidence),
             )

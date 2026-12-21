@@ -275,3 +275,9 @@ Applied 0005_validation_reports. Alembic metadata matched PostgreSQL, RLS and th
 ### Phase 6 | reviewer experience
 
 The React view loads checks for the selected extraction. A reviewer can run a check, expand the match evidence, inspect uncertain fields and locate an issue or measured digit on the image. An empty issue list never marks a pack ready. Vitest passed 18 tests and all 12 Chrome scenarios passed. Live checks opened the existing A02 pair, verified the correction and selected the original price and size evidence. Synthetic browser checks exercised a failed request, retry, partial results and overlay dimensions at 360 and 1280 pixels. ESLint, Prettier, TypeScript and the production build passed.
+
+### Refinements and regression check
+
+A deliberately unreadable section heading was initially presented as a confirmed typo. The updated logic respects the unreliable reading. I also found an overbroad equivalence that silently dropped “helps” from a claim. The revised matcher retains that qualifier, and an ungrouped contact candidate goes to review. Versioned these changes as rules-2. Replayed all 13 records with the same issue counts. A new two-panel synthetic image had reordered text, the wrong linked product, a unit error and a guarantee. Real Tesseract and an independently specified transcript identified the conflicting selection and located both issues on the left.
+
+167 backend tests, Ruff, dependency checks and 12 Chrome scenarios passed. Two more live reports took 146 ms and 99 ms on the first POST for each version. The earlier pair remains intact. Verified both stored extraction snapshots and image hashes, historical report count, all ten application-schema tables with RLS, three enabled guards, private bucket, no direct client grants and disabled registration. No destructive hosted tests.
