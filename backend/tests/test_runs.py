@@ -39,6 +39,11 @@ async def ready(workspace, monkeypatch):
 @pytest.mark.anyio
 async def test_permissions(ready, monkeypatch):
     client, _, db, uid, (url, _) = ready
+    wrong = url.replace(url.split("/")[-4], str(uuid4()))
+    assert (await client.post(wrong, json=CONSENT)).status_code == 404
+    assert (
+        await client.post(url, json={**CONSENT, "model": "other"})
+    ).status_code == 422
     assert (
         await client.post(url, json={"confirm_fictional": False})
     ).status_code == 422
