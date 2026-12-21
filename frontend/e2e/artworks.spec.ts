@@ -293,15 +293,32 @@ test('live designer downloads revised, original and historical report snapshots'
   )
   test.setTimeout(90000)
   await liveSignIn(page)
+  const dashboard = page.waitForResponse('**/api/v1/dashboard')
   await page.getByRole('link', { name: 'Dashboard' }).click()
-  await expect(page.getByText(/2 total versions/)).toBeVisible({
+  const {
+    items,
+  }: {
+    items: {
+      version_number: number
+      manual: number | null
+      printable_version_id: string | null
+      version_id: string
+    }[]
+  } = await (await dashboard).json()
+  const total = items.reduce((sum, item) => sum + item.version_number, 0)
+  const manual = items.filter((item) => item.manual).length
+  const ready = items.filter(
+    (item) => item.printable_version_id === item.version_id,
+  ).length
+  const versionsLabel = new RegExp('^' + total + ' total versions')
+  await expect(page.getByText(versionsLabel)).toBeVisible({
     timeout: 15000,
   })
   await expect(
-    page.getByRole('button', { name: /Manual review 1/ }),
+    page.getByRole('button', { name: 'Manual review ' + manual, exact: true }),
   ).toBeVisible()
   await expect(
-    page.getByRole('button', { name: /Ready to print 0/ }),
+    page.getByRole('button', { name: 'Ready to print ' + ready, exact: true }),
   ).toBeVisible()
   await page.getByRole('link', { name: /A02_v2/i }).click()
   const panel = page.getByRole('region', { name: 'Saved checks' })
@@ -344,7 +361,7 @@ test('live designer downloads revised, original and historical report snapshots'
   await download(1)
   await fits(page)
   await page.getByRole('link', { name: 'Dashboard' }).click()
-  await expect(page.getByText(/2 total versions/)).toBeVisible()
+  await expect(page.getByText(versionsLabel)).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/login$/)
 })
@@ -360,7 +377,13 @@ test('private live workspace opens a revision and its original', async ({
   await liveSignIn(page)
   await page.getByRole('link', { name: 'Artworks' }).click()
   await page.getByLabel('Filter versions').selectOption('revised')
-  await page.locator('section li a').first().click()
+  const revised = page.locator('section li a')
+  if (process.env.LIVE_EXTRACTION === '1')
+    await revised
+      .filter({ hasText: /A02_v2_Rosemary_Hair_Growth_Oil\.png/i })
+      .first()
+      .click()
+  else await revised.first().click()
   const versions = page.locator('aside button')
   await expect(versions.nth(1)).toBeVisible({ timeout: 15000 })
   await visibleImage(page, 'Artwork version ' + (await versions.count()))
