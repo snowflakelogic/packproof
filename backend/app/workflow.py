@@ -55,8 +55,14 @@ def record(
     comment: str,
     report_id: UUID | None = None,
     acknowledged=False,
+    *,
+    expected_cursor: UUID | None = None,
 ):
     events = history(db, review.version_id)
+    if expected_cursor is not None and (
+        not events or events[-1].id != expected_cursor or review.state != role
+    ):
+        raise HTTPException(409, "Review already changed")
     prior = events[-1].resulting if events else None
     if events and prior != review.state:
         raise HTTPException(409, "Review state changed")

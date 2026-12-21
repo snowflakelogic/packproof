@@ -240,6 +240,7 @@ def decide(artwork_id, version_id, user, session, body, approve):
                 body.comment,
                 view.report_id,
                 approve and body.acknowledged,
+                expected_cursor=view.cursor,
             )
             return inspect_review(db, version, user.user_id, role)
     except IntegrityError:

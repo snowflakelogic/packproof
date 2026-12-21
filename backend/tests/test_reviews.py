@@ -192,6 +192,22 @@ async def test_competing_decisions(setup, other):
     assert after["state"] in ("brand_manager", "rejected")
 
 
+async def test_newer_history_between_read_and_write(setup, monkeypatch):
+    from app import reviews
+
+    client, _, _, login, _, url, analyze = setup
+    await analyze(url)
+    login(ORDER[0])
+    path = url + "/workflow"
+    old = (await client.get(path)).json()
+    assert (await client.post(path + "/approve", json=body(old))).status_code == 200
+    # Simulate the losing request having read the previous stage before commit.
+    with monkeypatch.context() as m:
+        m.setattr(reviews, "inspect_review", lambda *_: reviews.Workflow(**old))
+        assert (await client.post(path + "/reject", json=body(old))).status_code == 409
+    assert len((await client.get(path)).json()["events"]) == 2
+
+
 async def test_new_catalogue_holds_print_and_retains_prior_signatures(setup):
     client, db, ids, login, _, url, analyze = setup
     report_id = await analyze(url)
