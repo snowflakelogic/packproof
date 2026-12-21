@@ -2,7 +2,7 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 6 adds deterministic packaging checks.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect the evidence, run checks and compare versions. A check never authorizes printing. Human approvals and in-app CSV export are still pending.
+**Phase 7 adds sequential human approval and a version-specific audit trail.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect the evidence, run checks and compare versions. A check never authorizes printing. Only the final Print Vendor confirmation can authorize printing. In-app CSV export remains pending.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -49,7 +49,7 @@ Revision `0001_product_master` creates the `packproof` schema, its version table
 
 Revision `0002_identity` adds `profiles` keyed by the Supabase Auth UUID and `user_roles` with one role per profile. Both tables use the same private schema, RLS and restricted grants. The administrator creates the association using the Auth Admin response. No application triggers or migrations change managed Auth tables.
 
-Revision `0003_artwork_versions` links each artwork to a product and each immutable version to an artwork and uploading profile. The version number is unique within the artwork. The highest number is current. A PostgreSQL trigger rejects deletion and changes to file evidence. The initial status is `uploaded`. A later migration must introduce additional statuses.
+Revision `0003_artwork_versions` links each artwork to a product and each immutable version to an artwork and uploading profile. The version number is unique within the artwork. The highest number is current. A PostgreSQL trigger rejects deletion and changes to file evidence. The initial status is `uploaded`. Review state lives separately in the reviews table.
 
 Revision `0004_extraction_runs` adds a private run history with a JSONB evidence snapshot per completed attempt. It references the source version and requesting profile, records the digest, pipeline, model, timings and any sanitized error code, and protects finished attempts against update and delete.
 
@@ -159,7 +159,7 @@ The worker runs in the API process. A restart may interrupt an active task. Afte
 
 #### Check a version
 
-Apply migrations through `0005_validation_reports`. Choose a version with completed or partial extraction and select **Run packaging checks**. Open the product match to see how the title and supporting fields compare with other candidates. Each finding shows its rule number, observed text, expected value and reason. Use **Show on artwork** for available locations or **Text size evidence** for measured digits. A missing item may have no location. Review uncertain readings against the original even if there are zero confirmed issues.
+Migration `0005_validation_reports` adds saved checks. Choose a version with completed or partial extraction and select **Run packaging checks**. Open the product match to see how the title and supporting fields compare with other candidates. Each finding shows its rule number, observed text, expected value and reason. Use **Show on artwork** for available locations or **Text size evidence** for measured digits. A missing item may have no location. Review uncertain readings against the original even if there are zero confirmed issues.
 
 All active mapped roles can use these routes under `/api/v1/artworks/{artwork_id}/versions/{version_id}/validation`.
 
@@ -174,6 +174,37 @@ An unknown or mismatched resource returns 404. Evidence that is unavailable or f
 The engine compares the observed title, variant, ordered ingredients, quantity and price to the catalogue independently of the upload selection. It checks declarations, spelling, relative type size and claims under the exercise rules. Unresolved identity withholds catalogue comparisons. Size measurements approximate visible glyph height in image pixels. Reviewers should inspect unusual layouts, limited evidence, near matches and new paraphrases. See [the build log](BUILD_LOG.md) for thresholds and evaluation.
 
 Report snapshots are append-only and keyed by extraction run, engine revision and the digest of the selected code and ordered catalogue. Bump `ENGINE` in `backend/app/validation/report.py` when check behavior changes. The original version remains reachable through the immutable run. The [evaluation CSV](output/check_results.csv) covers A01–A12 only. The revised A02 is evaluated separately.
+
+#### Review a version
+
+Apply migrations through `0006_review_history` before starting the new API. Stop older API processes that can still upload without creating review records. Use **Artworks** and **Awaiting my review** to find the current stage. Designers can filter for **Returned to design**. Select a version to inspect its stage tracker, prior actions, evidence, actor names, role snapshots, notes and timings. Use **Refresh review** after another user acts. The review panel also refreshes every 30 seconds.
+
+| From | Permitted action | Result |
+| --- | --- | --- |
+| New upload or revision | Designer submits through the existing upload route | Design Lead |
+| Design Lead | Review design and approve this stage | Brand Manager |
+| Brand Manager | Approve | Regulatory |
+| Regulatory | Approve | Quality |
+| Quality | Approve | Print Vendor |
+| Print Vendor | Confirm printability | Ready to print |
+| Any pending stage | Assigned reviewer rejects with a reason | Returned to design, closed for this version |
+| Any current version | Designer submits a newer revision | Prior version superseded, including any previous print authorization |
+
+Only an active mapped user in the current role can decide. Uploader identity bars approval even after a role change. No reopening, skipping, editing or deleting past decisions. A designer corrects a rejection through **Upload revision**. The previous version keeps its original outcome and times in **Review history**.
+
+**Evidence policy.** Review begins at upload. An assigned reviewer may reject immediately. Missing, failed or partial analysis and missing current checks block approval. For any uncertain readings, each approving reviewer must acknowledge the report and describe the evidence reviewed. A Design Lead may forward a known issue with a note for brand review. Confirmed issues block all later approvals. A changed report after sign-off requires fresh review on a new upload. A previous final decision remains in history while the API withholds print eligibility if its report is no longer current. Always use `printable_version_id` on the latest version before printing.
+
+**API.** Use the existing bearer token. Routes below are relative to `/api/v1/artworks/{artwork_id}/versions/{version_id}/workflow`.
+
+| Request | Response |
+| --- | --- |
+| GET | Ordered stages, current role, allowed actions, evidence ID, block reason, pending and total milliseconds, chronological events and print eligibility |
+| POST `/approve` | Advance one stage after rechecking identity, version, stage and evidence |
+| POST `/reject` | Record the reason and end the review |
+
+Send the last GET's `cursor` and `report_id` (null when absent), plus `comment` and `acknowledged`. The cursor identifies the last event. For rejection, supply a reason with at least one letter or digit. For findings, an approval requires `acknowledged: true` and a note. Use `GET /api/v1/artworks/{artwork_id}/versions/{version_id}/validation/{report_id}` to retrieve a historical snapshot. The API returns 401 for unauthenticated requests, 403 for denied actions, 404 for unknown associations, 409 for conflicts or missing prerequisites and 422 for invalid input. After a conflict or lost response, read history before deciding again.
+
+Review events use server UTC timestamps. A pending duration starts at submission or the preceding approval. Total duration stops at the first terminal transition. Older uploads received an initialization event at migration time. Historical uploads without a known start have no inferred duration.
 
 ### Start the client
 
@@ -226,6 +257,8 @@ Also set `$env:LIVE_EXTRACTION = '1'` with both live flags to check existing ext
 
 Set `$env:LIVE_VALIDATION = '1'` together with all three live flags to inspect the two saved A02 reports, rule evidence and measurements. For local Pytest install Tesseract with English data first. The validation suite renders new examples, runs real OCR and supplies controlled semantic transcripts. It makes no Gemini requests.
 
+Set `$env:LIVE_REVIEW = '1'` with the other live flags only for the initialized A02 demonstration pair before decisions. This checks that the previous version is historical, the current one awaits Design Lead, and the designer cannot approve. Use disposable records for write scenarios. The API tests use SQLite, synthetic identities and controlled evidence. PostgreSQL-specific verification is documented in the build log.
+
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
 ## Repository guide
@@ -239,4 +272,4 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is sequential human review and audit history. Original input files, credentials and local runtime data stay out of version control.
+The next milestone is Phase 8 - Dashboard, reports and CSV export. Original input files, credentials and local runtime data stay out of version control.
