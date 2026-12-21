@@ -4,8 +4,14 @@
 !uv.lock
 !.python-version
 !app/
-app/**
-!app/**/*.py
+app/*
+!app/*.py
+!app/extraction/
+app/extraction/*
+!app/extraction/*.py
+!app/validation/
+app/validation/*
+!app/validation/*.py
 app/provision.py
 app/seed.py
 **/__pycache__/

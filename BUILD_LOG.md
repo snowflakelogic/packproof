@@ -399,3 +399,7 @@ Added Vercel SPA rewrites and headers, a build-time public configuration guard, 
 Fresh isolated npm ci, TypeScript and production builds passed without the challenge folder. Invalid host and non-publishable key fixtures failed the hosted build as intended. The provider schema's own draft-04 self-check failed under services. Direct validation of this configuration reported zero instance errors. Provider acceptance remains untested.
 
 ESLint, Prettier, 19 Vitest and all 16 Chrome tests passed. Repeated three Chrome scenarios using the production bundle over two independent loopback HTTPS origins with a short-lived local certificate, real hosted sign-in, eight products, private previews, current and historical downloads, refresh and logout. The three are reruns. No external service was published.
+
+### Container context review
+
+Replaced a recursive Python inclusion with explicit extraction and validation directory entries to avoid relying on traversal of excluded parents. Simulated path checks covered required source files and excluded private files. A second Windows minimal-context health check passed. Docker context execution still needs a Linux builder.
