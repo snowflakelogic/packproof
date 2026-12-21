@@ -2,7 +2,13 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 9A prepares the application for a free-tier hosting trial.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect evidence, run checks, compare versions and download completed checks. Only the final Print Vendor confirmation in the five-stage workflow can authorize printing.
+**[Open PackProof](https://packproof-neon.vercel.app)** · [API health](https://packproof-api.onrender.com/health) · [API documentation](https://packproof-api.onrender.com/docs)
+
+### Reviewer access
+
+Use the six role accounts provided separately through the review portal. Sign in as Designer to upload a fictional pack, select its product and confirm analysis. Run packaging checks when extraction finishes. Open a finding to see its evidence. Use **Check reports & CSV** to inspect another snapshot or download a completed report. The first request can take about a minute after inactivity.
+
+Use a new artwork for decisions. Leave the original A02 pair and labeled QA records intact. Sign out between roles. The Dashboard shows **Awaiting my review** to reviewers. Reject with a reason to return a version to design. Upload a corrected revision as Designer and run checks again. Review the evidence as Design Lead, Brand Manager, Regulatory, Quality and Print Vendor in order. Only the final human confirmation authorizes printing.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -286,13 +292,13 @@ npm.cmd run test:e2e
 
 The default browser suite uses synthetic identities. Set `$env:LIVE_CATALOG = '1'` before the browser command to exercise Supabase sign-in, page refresh, the seeded catalogue and logout with the local manifest. Also set `$env:LIVE_ARTWORK = '1'` to inspect existing private previews when at least one revised artwork is present. The browser tests simulate writes. Keep tracing, video, screenshots and verbose request logging off for live checks. Never share browser state or test artifacts. Pytest uses local signing keys, mocked provider calls and temporary SQLite databases. Check Alembic separately against PostgreSQL.
 
-Also set `$env:LIVE_EXTRACTION = '1'` with both live flags to check existing extraction results for the original A02 pair in the private test workspace. This opt-in check assumes the supplied pair is the first revised record. It reads results without requesting new model work. The application itself has no filename-based selection logic.
+Also set `$env:LIVE_EXTRACTION = '1'` with both live flags to check existing extraction results for the original A02 pair in the private test workspace. This opt-in test selects the original fixture by revision filename. It reads results without requesting new model work. The application itself has no filename-based selection logic.
 
 Set `$env:LIVE_VALIDATION = '1'` together with all three live flags to inspect the two saved A02 reports, rule evidence and measurements. For local Pytest install Tesseract with English data first. The validation suite renders new examples, runs real OCR and supplies controlled semantic transcripts. It makes no Gemini requests.
 
 Set `$env:LIVE_REVIEW = '1'` with the other live flags only for the initialized A02 demonstration pair before decisions. This checks that the previous version is historical, the current one awaits Design Lead, and the designer cannot approve. Use disposable records for write scenarios. The API tests use SQLite, synthetic identities and controlled evidence. PostgreSQL-specific verification is documented in the build log.
 
-Set `$env:LIVE_REPORTS = '1'` with the other live flags for the original two-version demonstration workspace with both saved engine revisions. This checks real dashboard reads, original and revised files, historical report selection and browser downloads. It does not request extraction or submit decisions.
+Set `$env:LIVE_REPORTS = '1'` with the other live flags for the original two-version pair with both saved engine revisions. This checks current dashboard counts across all records, original and revised files, historical report selection and browser downloads. It does not request extraction or submit decisions.
 
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
@@ -307,9 +313,9 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-## Phase 9A deployment preparation
+## Production configuration
 
-No application has been published. The following settings are for an authorized Phase 9B trial. Preserve the existing Supabase project and private Git repository. Do not add payment details, enable billing, run a seed, or run migrations at startup.
+The deployed frontend uses `VITE_API_BASE_URL=https://packproof-api.onrender.com/api`. The backend accepts the browser origin `FRONTEND_ORIGIN=https://packproof-neon.vercel.app`. Verify [database readiness](https://packproof-api.onrender.com/health/db) separately from liveness. The table below documents the deployment recipe. Preserve the existing Supabase project and private Git repository. Do not add payment details, enable billing, run a seed, or run migrations at startup.
 
 ### Provider settings
 
@@ -376,7 +382,7 @@ One extraction runs at a time, with up to 30 seconds to acquire its slot. Storag
 
 A hard stop may discard temporary files and the in-memory task. After five minutes an expired running lease appears interrupted. A designer can explicitly retry the latest attempt. The reservation closes stale rows and keeps previous evidence. Successful results are reused for unchanged inputs. Even with these guards, a provider request whose response was lost may consume quota again on manual retry. No background replay runs on boot.
 
-### Phase 9B sequence after authorization
+### Deployment verification checklist
 
 1. Confirm free accounts, quotas and GitHub access. Keep registration disabled. Use the latest reviewed commit. Validate Docker on Linux or use the first authorized Render build as the container gate.
 2. Configure Render with the backend settings. Leave FRONTEND_ORIGIN unset until the stable frontend URL is known. Verify both health endpoints, region, memory, startup logs and database access. Never run a migration or import automatically.

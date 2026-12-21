@@ -413,3 +413,9 @@ Render Free is a candidate for this challenge demo. The published 0.1 CPU alloca
 ## Phase 9C • Production verification
 
 The live Chrome test initially failed on a fixed count of two versions after a second artwork was added. It also assumed the first revised record was the original. The test now checks dashboard totals against the actual items and selects the intended original fixture in the live regression. No application runtime code changed. A separate ad hoc baseline check also assumed two rows and was replaced with per-record fingerprints and targeted queries. Final local suites passed with 204 Pytest, 19 Vitest and 16 Chrome cases, including opt-in Supabase checks. Ruff, Python package consistency, ESLint, Prettier, TypeScript and Vite passed. The private evaluation reproduced the unchanged 19-row submission CSV.
+
+### Release freeze
+
+[Production frontend](https://packproof-neon.vercel.app) · [Production API](https://packproof-api.onrender.com)
+
+The operator confirmed deployment, API availability, Designer login and eight products. Production checks also verified database readiness, CORS, all six demo logins, catalogue details, private previews, evidence and CSV downloads. On a separate QA pair, fresh Gemini and Linux Tesseract runs completed in 32.737 and 19.639 seconds. Brand rejected v1 after Design Lead escalation. The corrected v2 restarted at Design Lead and received the first four approvals. Print Vendor saw the confirmation screen. Final human authorization and resulting print eligibility were not verified. Cold-start timing, actual Render memory, forced interruption recovery and the exact Render commit remain unverified. No billing was enabled during verification. Provider invoices were not inspected. Reviewer credentials belong only in the portal.
