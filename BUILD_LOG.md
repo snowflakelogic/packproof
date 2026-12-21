@@ -213,3 +213,43 @@ The authenticated detail view polls a real run and loads results by ID. It keeps
 The final isolated 103-test backend run covered the actual SDK request builder with a mocked transport boundary. It sent only an image part with fixed system instructions, schema and no tools. An instruction-like string remained an unverified claim, and an extra approval property failed validation. A missing key made no model request. This reduces the impact of document instructions. A model can still mistranscribe a malicious input. No external synthetic attack images were sent. The API rejected a mismatched artwork parent and a client model override.
 
 Read-only hosted verification confirmed nine RLS tables, no client grants, the two evidence triggers, both immutable original hashes and exact agreement between both API responses and stored JSONB. Storage remained private. Two live Auth configuration checks now report public registration disabled. This resolves the earlier signup limitation.
+
+### Dataset evaluation | 21 December 2026
+
+All 13 fictional sources ran through Tesseract and Gemini. Eleven used local files with the production transcriber and reconciliation functions. The original and revised A02 used the entire authenticated Storage and database path. I read the images before running extraction. For offline comparison only, I used the CSV for text I had visually confirmed and transcribed differences separately, including missing fields. After inspecting A10 again I corrected my reference for customer care. It is absent there. No expected values enter the extraction pipeline.
+
+The table counts image-level matches out of 13. An observed absence matches an empty value. Text comparison ignores case, spaces, parentheses, separators between care channels and final periods. Ingredient and claim lists must match in order. Amounts compare parsed numbers and units. Dates, batch and licence checks below compare displayed values, without requiring the label wording. These counts describe extraction on a shared layout. They are not packaging-rule scores.
+
+| Reading | Matches | What needed inspection |
+| --- | ---: | --- |
+| Product title, normalized | 12 | Raw model titles included the brand on all 13. A06 separated SPF 50 into the variant |
+| Variant | 12 | A06 missed the subtitle as a variant |
+| MRP amount | 13 | A11 price was too small for a reliable OCR location |
+| Quantity and unit or absence | 13 | A03 lacked quantity, A09 printed g, and OCR saw a spurious 509g on A08 |
+| Ordered ingredients | 13 | A05 omission and A07 spelling were retained. OCR disagreed on a word on A04 and A10 |
+| Ordered marketing claims | 11 | All five A04 claims were captured. A06 and A08 included subtitle content |
+| Batch, manufacture month, expiry month | 13 each | A06 batch and expiry were absent |
+| Tax declaration | 13 | Absent on A11. OCR alone failed exact phrase matching on all 12 present cases |
+| Manufacturer name and licence | 13 each | No manufacturer or licence on A10 |
+| Full address in one field | 9 | A02 revision and A12 separated PIN, A11 omitted PIN and state, A10 supplied marketer text |
+| Manufacturer PIN alone | 6 | Six images also returned the marketer PIN. A10 returned only that PIN. All seven were flagged as conflicts |
+| Customer care channels or absence | 13 | Compared both phone and email where present |
+| Directions and cautions | 13 each | Compared complete body text |
+| Section headings | 12 | A04 included extra panel identifiers. A07 retained the printed spelling |
+
+375 of 378 populated field entries had at least one matching OCR span. The three without a match were the tiny A11 price and two address readings that excluded the intervening PIN. For a separate coarse location check I compared the centres of 271 raw rectangles for ten field groups with manually chosen regions. 258 fell in the expected region. The remaining 13 included repeated ingredients in subtitles and claim text in title or variant areas. This measures candidate locations before display filtering. It does not establish precision for every word or unseen artwork.
+
+### Data flow, cost and remaining work
+
+```text
+Designer → FastAPI role check → PostgreSQL run reservation
+  → private original → verify digest → grayscale copy → Tesseract word boxes
+  → original image → Gemini JSON → Pydantic → compare OCR spans
+  → immutable PostgreSQL result → authenticated viewer → image highlights
+```
+
+The 13 valid full responses reported 23,560 tokens combined. The separate initial price probe reported 1,106. Two schema requests were rejected with HTTP 400 before the corrected schema worked. Estimated incremental spend is $0 under the free-tier configuration. No billing changes were made. The API response is not an account billing statement.
+
+The API uses one processing slot per worker with a 30-second wait. It has no durable queue. The SDK gets one attempt per call with a 45-second timeout. Transport and selected server failures receive one more attempt after two seconds. A 429 stops immediately to conserve quota. A failed or incomplete run can be retried intentionally. The designer confirms synthetic input, which is a user declaration and cannot prove provenance. Recheck settings before sharing externally.
+
+OCR localization can confuse duplicates, small typography and similar characters. Model transcription may merge or split related declarations. Confidence is an average of Tesseract word scores for each matched span. Neither a complete run nor an absent field proves compliance. Next implement content-based product matching and deterministic, rule-referenced findings with uncertainty retained. Approval workflow, final reports and deployment are still pending.

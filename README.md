@@ -2,7 +2,7 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 4 adds private artwork and version management.** Designers can upload a new pack or revise an existing one. All six roles can search the library, inspect older versions, and view ordered ingredients and approved claims in the product master. Artwork analysis, approvals and reporting remain planned.
+**Phase 5 adds version-specific artwork transcription and image evidence.** Designers can upload or revise a pack, then request analysis of fictional challenge artwork. All six roles can inspect the original image, extracted fields, uncertainty and OCR matches. Packaging checks, approvals and reporting remain planned. Extraction never authorizes printing.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -33,6 +33,9 @@ Set the following values in `backend/.env` or the host's secret settings. Pydant
 | `SUPABASE_PUBLISHABLE_KEY` | Browser-safe key for the same project |
 | `SUPABASE_SECRET_KEY` | Required on the trusted API server for private Storage and on the provisioning workstation. Never set in Vite |
 | `SUPABASE_STORAGE_BUCKET` | `artworks` (default) |
+| `GEMINI_API_KEY` | Server-only Gemini Developer API key from a free project. Leave empty for OCR-only partial results |
+| `GEMINI_MODEL` | Defaults to `gemini-3.1-flash-lite`. Check image input, structured JSON and free-tier availability before changing |
+| `TESSERACT_CMD` | Optional absolute path to the Tesseract executable when outside PATH |
 
 Use a free test project and a migration connection that can create a schema. Run the following in `backend/` against the intended project.
 
@@ -47,6 +50,14 @@ Revision `0001_product_master` creates the `packproof` schema, its version table
 Revision `0002_identity` adds `profiles` keyed by the Supabase Auth UUID and `user_roles` with one role per profile. Both tables use the same private schema, RLS and restricted grants. The administrator creates the association using the Auth Admin response. No application triggers or migrations change managed Auth tables.
 
 Revision `0003_artwork_versions` links each artwork to a product and each immutable version to an artwork and uploading profile. The version number is unique within the artwork. The highest number is current. A PostgreSQL trigger rejects deletion and changes to file evidence. The initial status is `uploaded`. A later migration must introduce additional statuses.
+
+Revision `0004_extraction_runs` adds a private run history with a JSONB evidence snapshot per completed attempt. It references the source version and requesting profile, records the digest, pipeline, model, timings and any sanitized error code, and protects finished attempts against update and delete.
+
+### Prepare text recognition
+
+Install Tesseract 5 and English language data separately from the Python packages. On Windows run `tesseract --version` and `tesseract --list-langs` and check for `eng`. If missing, use `winget install --id UB-Mannheim.TesseractOCR --exact`. The backend also checks the standard installation under Program Files. On Debian or Ubuntu install `tesseract-ocr`, `tesseract-ocr-eng` and `libgomp1` in the runtime image, run the same checks, and ensure the process has writable temporary storage. Linux hosting has not been tested.
+
+Use only fictional challenge content. The configured Google Gen AI client sends the original image bytes and a fixed transcription schema to the Gemini Developer API on explicit request. No product master, storage link or filename is included. Consult [Google's free-tier terms and pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite). Do not enable billing. Keep HTTP debugging off. Use the same model and Tesseract configuration across workers.
 
 ### Configure private Storage
 
@@ -129,6 +140,23 @@ Database and Storage writes have separate failure modes. The API removes the new
 
 The API verifies the signature using the configured project's [public signing keys](https://supabase.com/docs/guides/auth/jwts). It requires the configured issuer, authenticated audience, subject, session ID, issue time and expiry. Signing keys are cached for five minutes. Local JWT verification means an already-issued token may remain valid until expiry after sign-out. Deactivating the private profile blocks the next authorized request. Client state and editable metadata cannot grant a role.
 
+#### Extract a single version
+
+Open **Artworks**, choose a version, confirm that it is fictional challenge material and select **Analyze artwork**. Other roles can inspect completed runs. Select a field to see matching OCR words and confidence, or expand **Raw OCR text**. The interface separates an absent declaration reported by the model from unreadable text, uncertain matches and disagreements. A complete run means both extractors returned usable output. Reviewers should verify the readings against the source.
+
+All paths below are relative to `/api/v1/artworks/{artwork_id}/versions/{version_id}/extraction`. Use the existing bearer access token. The server resolves the version within its parent before reserving work.
+
+| Request | Result |
+| --- | --- |
+| POST base with `{"confirm_fictional":true}` | Designer only. 202 for a new attempt, 200 for an active or successful one |
+| GET base | Current run status for this model and pipeline, or JSON null before analysis |
+| GET `/result?run_id={uuid}` | Run metadata and evidence for a specific successful or partial attempt |
+| POST `/retry` with `{"confirm_fictional":true,"run_id":"<latest-run-uuid>"}` | Designer only. 202 for an eligible retry following failure, interruption or partial extraction |
+
+Missing resources return 404. Stale retries, duplicate reservations and unavailable results can return 409. The UI polls every two seconds during processing. Network and transient Gemini server errors receive one delayed retry. Quota errors stop immediately. With usable OCR, a model failure returns partial evidence. Missing or damaged source data stops before model access. Resolve the underlying cause before retrying.
+
+The worker runs in the API process. A restart may interrupt an active task. After five minutes the status endpoint treats it as interrupted and a retry closes the abandoned run. The browser never resubmits automatically. A completed result survives restart. Keep a single worker on small instances. Bump `PIPELINE` in `backend/app/extraction/service.py` when changing OCR settings, prompts, schemas or matching logic. Stored evidence stays accessible by run ID.
+
 ### Start the client
 
 In a second terminal at the repository root, run the following.
@@ -176,6 +204,8 @@ npm.cmd run test:e2e
 
 The default browser suite uses synthetic identities. Set `$env:LIVE_CATALOG = '1'` before the browser command to exercise Supabase sign-in, page refresh, the seeded catalogue and logout with the local manifest. Also set `$env:LIVE_ARTWORK = '1'` to inspect existing private previews when at least one revised artwork is present. The browser tests simulate writes. Keep tracing, video, screenshots and verbose request logging off for live checks. Never share browser state or test artifacts. Pytest uses local signing keys, mocked provider calls and temporary SQLite databases. Check Alembic separately against PostgreSQL.
 
+Also set `$env:LIVE_EXTRACTION = '1'` with both live flags to check existing extraction results for the original A02 pair in the private test workspace. This opt-in check assumes the supplied pair is the first revised record. It reads results without requesting new model work. The application itself has no filename-based selection logic.
+
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
 ## Repository guide
@@ -189,4 +219,4 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is structured extraction with version-specific evidence and explicit uncertainty. Original input files, credentials and local runtime data stay out of version control.
+The next milestone is deterministic product matching and rule evaluation using the stored evidence. Original input files, credentials and local runtime data stay out of version control.
