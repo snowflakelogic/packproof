@@ -110,7 +110,11 @@ def inspect_review(db: Session, version: ArtworkVersion, user_id: UUID, role: Ro
     events = []
     for row in history(db, version.id):
         event = Event.model_validate(row)
-        event.occurred_at = event.occurred_at.replace(tzinfo=UTC)
+        # PostgreSQL can return a session offset. SQLite loses timezone metadata.
+        stamp = event.occurred_at
+        event.occurred_at = (
+            stamp.astimezone(UTC) if stamp.tzinfo else stamp.replace(tzinfo=UTC)
+        )
         if events and event.prior in STAGES:
             event.started_at = events[-1].occurred_at
             event.duration_ms = millis(event.started_at, event.occurred_at)

@@ -1,3 +1,4 @@
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -12,7 +13,7 @@ from test_workflow import ORDER
 
 from app.auth import Identity, verify_identity
 from app.extraction import service
-from app.extraction.gemini import Transcript
+from app.extraction.gemini import ProviderFailure, Transcript
 from app.main import app
 from app.models import Product, Profile, ReviewEvent, Role, UserRole
 from app.validation import api
@@ -175,6 +176,43 @@ async def test_confirmed_and_changed_evidence(setup):
     assert (await client.post(w + "/reject", json=body(stale))).status_code == 200
 
 
+@pytest.mark.parametrize("other", ["approve", "reject"])
+async def test_competing_decisions(setup, other):
+    client, _, _, login, _, url, analyze = setup
+    await analyze(url)
+    login(ORDER[0])
+    w = url + "/workflow"
+    b = body((await client.get(w)).json())
+    pair = await asyncio.gather(
+        *(client.post(w + "/" + action, json=b) for action in ["approve", other])
+    )
+    assert sorted(r.status_code for r in pair) == [200, 409]
+    after = (await client.get(w)).json()
+    assert len(after["events"]) == 2
+    assert after["state"] in ("brand_manager", "rejected")
+
+
+async def test_new_catalogue_holds_print_and_retains_prior_signatures(setup):
+    client, db, ids, login, _, url, analyze = setup
+    report_id = await analyze(url)
+    w = url + "/workflow"
+    for stage in ORDER:
+        login(stage)
+        b = body((await client.get(w)).json())
+        assert (await client.post(w + "/approve", json=b)).status_code == 200
+    before = (await client.get(w)).json()
+    assert before["printable_version_id"]
+    with Session(db) as s, s.begin():
+        s.get(Profile, ids[ORDER[0]]).display_name = "Renamed"
+        s.get(UserRole, ids[ORDER[0]]).role = Role.QUALITY
+        s.scalar(select(Product)).mrp_inr = 111
+    after = (await client.get(w)).json()
+    assert not after["printable_version_id"] and after["block"]
+    assert before["events"] == after["events"]
+    assert all(e["report_id"] == report_id for e in after["events"][1:])
+    assert (await client.get(url + "/validation/" + report_id)).status_code == 200
+
+
 async def test_atomic_rejection_failure_and_active_revision(setup):
     client, db, _, login, path, url, _ = setup
     w = url + "/workflow"
@@ -194,3 +232,28 @@ async def test_atomic_rejection_failure_and_active_revision(setup):
     assert (await revise(client, path)).status_code == 201
     login(ORDER[0])
     assert (await client.post(w + "/reject", json=b)).status_code == 409
+
+
+@pytest.mark.parametrize("failure", ["partial", "failed"])
+async def test_incomplete_evidence_only_permits_rejection(setup, monkeypatch, failure):
+    client, _, _, login, _, url, _ = setup
+
+    def unavailable(*_):
+        raise ProviderFailure("quota")
+
+    monkeypatch.setattr(
+        service, "transcribe" if failure == "partial" else "recognize", unavailable
+    )
+    assert (await client.post(url + "/extraction", json=CONSENT)).status_code == 202
+    run = (await client.get(url + "/extraction")).json()
+    assert run["status"] == failure
+    if failure == "partial":
+        assert (
+            await client.post(url + "/validation", json={"run_id": run["id"]})
+        ).status_code == 200
+    login(ORDER[0])
+    w = url + "/workflow"
+    view = (await client.get(w)).json()
+    assert not view["can_approve"] and view["can_reject"]
+    assert (await client.post(w + "/approve", json=body(view))).status_code == 409
+    assert (await client.post(w + "/reject", json=body(view))).status_code == 200
