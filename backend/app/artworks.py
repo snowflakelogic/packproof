@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.auth import Authenticated, CurrentUser, auth_responses, require_roles
 from app.database import DatabaseSession
 from app.images import ArtworkRoute, inspect_image
-from app.models import Artwork, ArtworkVersion, Product, Profile, Role, UserRole
+from app.models import Artwork, ArtworkVersion, Product, Profile, Review, Role, UserRole
 from app.storage import PREVIEW_SECONDS, PrivateStorage, Storage
+from app.workflow import lock_artwork, submit
 
 logger = logging.getLogger(__name__)
 Designer = Annotated[CurrentUser, Depends(require_roles(Role.DESIGNER))]
@@ -55,6 +56,7 @@ class Summary(BaseModel):
     product_code: str
     product_name: str
     current_version: Version
+    review_state: str
 
 
 class Preview(BaseModel):
@@ -123,10 +125,13 @@ def store_version(
             if product_id is not None:
                 writer.add(Artwork(id=artwork_id, product_id=product_id))
                 writer.flush()
+            else:
+                lock_artwork(writer, artwork_id)
             version.uploader = profile
             writer.add(version)
             # The unique (artwork, number) index arbitrates racing revisions.
             writer.flush()
+            submit(writer, version, profile)
             result = version_info(version)
             committing = True
             writer.commit()
@@ -193,7 +198,8 @@ def summaries(session: Session, artwork_id: UUID | None = None) -> list[Summary]
         .subquery()
     )
     query = (
-        select(ArtworkVersion)
+        select(ArtworkVersion, Review.state)
+        .join(Review)
         .join(
             latest,
             (ArtworkVersion.artwork_id == latest.c.artwork_id)
@@ -213,8 +219,9 @@ def summaries(session: Session, artwork_id: UUID | None = None) -> list[Summary]
             product_code=row.artwork.product.product_code,
             product_name=row.artwork.product.product_name,
             current_version=version_info(row),
+            review_state=state,
         )
-        for row in session.scalars(query)
+        for row, state in session.execute(query)
     ]
 
 

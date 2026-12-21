@@ -317,3 +317,11 @@ Human review, trusted timing and decision history, reusable in-app report export
 ## Phase 7 · Rule 4
 
 Reproduced the 197-test baseline and original evaluation before implementation. The version guard protects file evidence. Revision inserts relied on uniqueness and a designer profile lock, leaving a need for a shared parent lock with decisions. Eight isolated transition cases first failed because the workflow module did not exist. They passed after implementing ordered roles, uploader exclusion, rejection and terminal states.
+
+### Review storage and verification
+
+Added 0006_review_history, reviews and review_events with private access. Kept uploaded file status and existing guards intact. The newest pre-existing upload entered Design Lead review at migration time. The older version initialized as historical. Neither received a reviewer or retroactive duration. Supabase Alembic check, 12 RLS tables, 4 enabled guards, unchanged hashes and extraction snapshots, 4 retained report records, private Storage and disabled signup verified.
+
+A local PostgreSQL 17.12 test binary ran in ignored cache on loopback. Its inherited output pipe initially kept the test waiting. Detaching the child streams resolved it. Alembic caught a TEXT versus String difference before hosted migration. Corrected the ORM type. All 184 backend tests passed including isolated rollback and rejection at every stage.
+
+Six real Supabase demo logins authenticated through FastAPI with local test profile mappings and isolated PostgreSQL. Temporary file storage, supplied A02 images, fresh Tesseract and cached Gemini transcripts exercised real validation without another model request. Design Lead forwarded the price issue with a note. Brand Manager could not approve it and rejected with a correction request. The corrected revision restarted at stage one and all five approvals completed. Only the last enabled print. The earlier rejection and timing survived an API restart. Simultaneous first and last approvals, and competing approval and rejection, each returned one success and one conflict. A racing approval committed before a revision superseded it. Another revision retired the ready version. PostgreSQL refused duplicate ready rows and changes or deletion of audit events. All write races used disposable data.

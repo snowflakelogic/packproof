@@ -13,6 +13,7 @@ from sqlalchemy import (
     MetaData,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -234,3 +235,62 @@ class ValidationRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('design_lead','brand_manager','regulatory',"
+            "'quality','print_vendor','ready','rejected','superseded')",
+            name="review_state",
+        ),
+        Index(
+            "uq_ready_artwork",
+            "artwork_id",
+            unique=True,
+            postgresql_where=text("state='ready'"),
+            sqlite_where=text("state='ready'"),
+        ),
+    )
+    version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("artwork_versions.id"), primary_key=True
+    )
+    artwork_id: Mapped[UUID] = mapped_column(ForeignKey("artworks.id"), index=True)
+    state: Mapped[str] = mapped_column(String(24))
+
+
+class ReviewEvent(Base):
+    __tablename__ = "review_events"
+    __table_args__ = (
+        UniqueConstraint("version_id", "ordinal", name="uq_event_order"),
+        UniqueConstraint("version_id", "prior", name="uq_stage_exit"),
+        CheckConstraint(
+            "action IN ('initialized','submitted','approved','rejected','superseded')",
+            name="review_action",
+        ),
+        CheckConstraint(
+            "action <> 'rejected' OR length(trim(comment)) > 0", name="reject_reason"
+        ),
+        CheckConstraint(
+            "action = 'initialized' OR (actor_id IS NOT NULL "
+            "AND actor_role IS NOT NULL AND actor_name IS NOT NULL)",
+            name="event_actor",
+        ),
+        CheckConstraint(
+            "action <> 'approved' OR report_id IS NOT NULL", name="approval_evidence"
+        ),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    version_id: Mapped[UUID] = mapped_column(ForeignKey("reviews.version_id"))
+    ordinal: Mapped[int]
+    prior: Mapped[str | None] = mapped_column(String(24))
+    resulting: Mapped[str] = mapped_column(String(24))
+    action: Mapped[str] = mapped_column(String(16))
+    actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("profiles.user_id"))
+    actor_name: Mapped[str | None] = mapped_column(String(100))
+    actor_role: Mapped[str | None] = mapped_column(String(24))
+    comment: Mapped[str] = mapped_column(Text)
+    acknowledged: Mapped[bool] = mapped_column(default=False)
+    report_id: Mapped[UUID | None] = mapped_column(ForeignKey("validation_reports.id"))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
