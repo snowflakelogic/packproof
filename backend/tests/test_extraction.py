@@ -2,17 +2,33 @@ import json
 from unittest.mock import MagicMock
 
 import httpx
+import numpy as np
 import pytest
 from google.genai import errors
+from PIL import Image
 from pydantic import ValidationError
 
 from app.extraction import gemini
 from app.extraction.evidence import normalized, reconcile
 from app.extraction.gemini import FIELDS, ProviderFailure, Transcript, transcribe
-from app.extraction.ocr import OCR, read_tsv
+from app.extraction.ocr import OCR, grayscale, read_tsv
 from app.settings import ExtractionSettings
 
 CONFIG = ExtractionSettings(_env_file=None, gemini_api_key="synthetic")
+
+
+def test_striped_transparency_preserves_original_pixels():
+    raw = np.random.default_rng(17).integers(256, size=(387, 197, 4), dtype=np.uint8)
+    image = Image.fromarray(raw)
+    palette = image.convert("RGB").quantize()
+    palette.info["transparency"] = 0
+    for source in (image, image.convert("LA"), palette):
+        before = source.tobytes()
+        rgba = source.convert("RGBA")
+        white = Image.new("RGB", source.size, "white")
+        white.paste(rgba, mask=rgba.getchannel("A"))
+        np.testing.assert_array_equal(grayscale(source), np.asarray(white.convert("L")))
+        assert source.tobytes() == before
 
 
 def sample(**fields):

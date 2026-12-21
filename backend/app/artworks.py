@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.auth import Authenticated, CurrentUser, auth_responses, require_roles
 from app.database import DatabaseSession
-from app.images import ArtworkRoute, inspect_image
+from app.images import ArtworkRoute, decode_slot, inspect_image
 from app.models import Artwork, ArtworkVersion, Product, Profile, Review, Role, UserRole
 from app.storage import PREVIEW_SECONDS, PrivateStorage, Storage
 from app.workflow import lock_artwork, submit
@@ -84,7 +84,8 @@ def store_version(
     # Release the read-only identity lookup before CPU and network work.
     engine = session.get_bind()
     session.close()
-    image = inspect_image(file)
+    with decode_slot:
+        image = inspect_image(file)
     version_id = uuid4()
     extension = "png" if image.mime == "image/png" else "jpg"
     path = f"{artwork_id}/{version_id}.{extension}"

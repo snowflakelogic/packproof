@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -119,8 +119,9 @@ async def test_failures(ready, monkeypatch, failure):
 
 
 @pytest.mark.anyio
-async def test_duplicate_and_interruption(ready):
-    client, _, db, uid, (url, _) = ready
+async def test_duplicate_and_interruption(ready, monkeypatch):
+    client, _, db, uid, (_, url) = ready
+    monkeypatch.setattr("app.reviews.config", lambda: CONFIG)
     vid = UUID(url.split("/")[-2])
 
     def start(_):
@@ -138,9 +139,31 @@ async def test_duplicate_and_interruption(ready):
         ) - timedelta(minutes=6)
     run = (await client.get(url)).json()
     assert run["error"] == "interrupted"
+    item = (await client.get("/api/v1/dashboard")).json()["items"][0]
+    assert item["extraction"] == "failed" and not item["checked"]
     response = await client.post(url + "/retry", json={**CONSENT, "run_id": run["id"]})
     assert response.status_code == 202
     assert (await client.get(url)).json()["status"] == "success"
+
+
+def test_lease_uses_actual_instant_across_session_offsets():
+    now = datetime.now(UTC)
+    for offset in (330, -300):
+        stamp = now.astimezone(timezone(timedelta(minutes=offset)))
+        run = service.Run(
+            id=uuid4(),
+            version_id=uuid4(),
+            status="running",
+            model="test",
+            pipeline="test",
+            started_at=stamp,
+            finished_at=None,
+            duration_ms=None,
+            error=None,
+        )
+        assert run.started_utc == now and not run.stale
+        run.started_at -= timedelta(minutes=6)
+        assert run.stale
 
 
 @pytest.mark.anyio

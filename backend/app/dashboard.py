@@ -13,7 +13,7 @@ from app import reviews
 from app.auth import Authenticated, auth_responses
 from app.catalog import ProductDetail, product_details
 from app.database import DatabaseSession
-from app.extraction.service import PIPELINE
+from app.extraction.service import PIPELINE, Run
 from app.models import (
     Artwork,
     ArtworkVersion,
@@ -249,7 +249,9 @@ def dashboard(
                 pending_ms=view.elapsed_ms,
                 total_ms=view.total_ms,
                 activity=max(activity),
-                extraction=run.status if run else None,
+                extraction=("failed" if Run.model_validate(run).stale else run.status)
+                if run
+                else None,
                 checked=confirmed is not None,
                 confirmed=confirmed,
                 manual=manual,

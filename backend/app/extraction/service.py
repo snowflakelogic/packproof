@@ -47,11 +47,14 @@ class Run(BaseModel):
     error: str | None
 
     @property
+    def started_utc(self):
+        # SQLite strips offsets. PostgreSQL may return a non-UTC session offset.
+        stamp = self.started_at
+        return stamp.astimezone(UTC) if stamp.tzinfo else stamp.replace(tzinfo=UTC)
+
+    @property
     def stale(self):
-        return (
-            self.status == "running"
-            and datetime.now(UTC) - self.started_at.replace(tzinfo=UTC) > LEASE
-        )
+        return self.status == "running" and datetime.now(UTC) - self.started_utc > LEASE
 
 
 def current(session: Session, version_id: UUID, model: str) -> Run | None:
@@ -70,7 +73,7 @@ def current(session: Session, version_id: UUID, model: str) -> Run | None:
 
 def finish(engine: Engine, run: Run, error: str | None, result: Result | None):
     now = datetime.now(UTC)
-    elapsed = now - run.started_at.replace(tzinfo=UTC)
+    elapsed = now - run.started_utc
     status = "failed" if result is None else "partial" if error else "success"
     with Session(engine) as db, db.begin():
         db.execute(

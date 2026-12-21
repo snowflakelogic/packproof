@@ -3,6 +3,7 @@
 import hashlib
 from dataclasses import dataclass
 from io import BytesIO
+from threading import Lock
 from unicodedata import category
 
 from fastapi import HTTPException, Request, UploadFile
@@ -10,6 +11,8 @@ from fastapi.routing import APIRoute
 from PIL import Image
 
 MAX_BYTES = 10 * 1024 * 1024
+# Upload verification and extraction share the same process memory budget.
+decode_slot = Lock()
 MAX_REQUEST = MAX_BYTES + 65536
 FORMATS = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
 

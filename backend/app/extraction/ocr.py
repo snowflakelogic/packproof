@@ -1,5 +1,6 @@
 """Preserve sparse text across panels without assuming a fixed dieline."""
 
+from contextlib import closing
 from io import BytesIO
 from math import sqrt
 from pathlib import Path
@@ -11,7 +12,11 @@ import pytesseract
 from PIL import Image
 from pydantic import BaseModel, Field
 
+from app.images import decode_slot
 from app.settings import ExtractionSettings
+
+# One extraction slot shares a fractional CPU with the HTTP server.
+cv2.setNumThreads(1)
 
 
 class Box(BaseModel):
@@ -84,12 +89,26 @@ def read_tsv(tsv: str, width: int, height: int) -> list[Line]:
     ]
 
 
+def grayscale(image: Image.Image) -> np.ndarray:
+    if "A" not in image.getbands() and "transparency" not in image.info:
+        return np.asarray(image.convert("L"))
+    # Preserve Pillow's exact white composite and luminance rounding without
+    # retaining two additional full-size colour images for transparent packs.
+    gray = np.empty((image.height, image.width), dtype=np.uint8)
+    for y in range(0, image.height, 128):
+        end = min(y + 128, image.height)
+        with image.crop((0, y, image.width, end)) as strip:
+            with (
+                strip.convert("RGBA") as rgba,
+                Image.new("RGB", strip.size, "white") as white,
+            ):
+                white.paste(rgba, mask=rgba.getchannel("A"))
+                gray[y:end] = np.asarray(white.convert("L"))
+    return gray
+
+
 def prepare(image: Image.Image) -> np.ndarray:
-    if "A" in image.getbands() or "transparency" in image.info:
-        rgba = image.convert("RGBA")
-        image = Image.new("RGB", image.size, "white")
-        image.paste(rgba, mask=rgba.getchannel("A"))
-    gray = np.asarray(image.convert("L"))
+    gray = grayscale(image)
     factor = min(2.5, sqrt(8_000_000 / (image.width * image.height)))
     return cv2.resize(
         gray,
@@ -104,7 +123,10 @@ def recognize(data: bytes, config: ExtractionSettings) -> OCR:
     pytesseract.pytesseract.tesseract_cmd = executable or (
         str(fallback) if fallback.exists() else "tesseract"
     )
-    with Image.open(BytesIO(data), formats=("PNG", "JPEG")) as image:
+    with (
+        decode_slot,
+        closing(Image.open(BytesIO(data), formats=("PNG", "JPEG"))) as image,
+    ):
         width, height = image.size
         pixels = prepare(image)
     ph, pw = pixels.shape

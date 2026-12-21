@@ -373,3 +373,13 @@ The private bucket, disabled registration, RLS on all twelve schema tables inclu
 A replay of thirteen saved inputs found 16 confirmed issues, four review findings, ten located issues and 34 measurements. The reviewed submission retained exactly artwork,error_type,detail and 19 data rows for twelve originals, including three NONE rows and excluding the revision. The runtime manual rows also include uncertain readings. No new Gemini requests. Incremental paid cost was $0.
 
 The dashboard reads full event history in memory and refreshes periodically. Larger workspaces may require pagination. No deployment was attempted. Phase 9 requires free-tier Linux OCR with English data, environment separation, verified cross-origin login and downloads, private database and Storage access, fresh fictional extraction, interruption recovery and all six roles completing a deployed workflow.
+
+## Phase 9A • Runtime preparation
+
+The Phase 8 checkpoint was clean at fd38f66. Docker, Podman and an installed WSL distribution were absent. A hash-checked uv export installed all 47 locked production wheels into an isolated Linux amd64 target for CPython 3.14 and glibc 2.36. Inspected 102 ELF objects. This verifies wheel availability only.
+
+Measured local Windows working sets with a sampling monitor at approximately 15 ms intervals. A synthetic 25 MP RGBA preprocessing case pushed the original process peak to 504.2 MiB. Replaced whole-frame transparency copies with 128-row composites, serialized upload and extraction decoding and limited OpenCV to one thread. An environment-only OpenCV thread setting still reported 12, so the code now sets the limit explicitly. Peak process memory including the stress case fell to 274.5 MiB. All 13 real Tesseract line sets including words, confidence and coordinates matched cached evidence. Temporary OCR files were removed after each run.
+
+After the change, sampled MiB were 127.1 importing dependencies, 133.0 idle after a real Uvicorn health request, 145.4 decoding, 152.3 preprocessing and 209.5 combined during OCR including up to 57.3 for the child. Tesseract and TSV parsing took 0.80–1.05 seconds locally. SDK processing with mocked HTTP and cached transcripts reached 145.4 MiB, as did local validation and CSV rendering. No live AI requests. These figures exclude Linux overhead, production network conditions and concurrent traffic.
+
+Fixed extraction lease checks and elapsed time for non-UTC database sessions. Stale attempts now also stop appearing active on the dashboard. Explicit retry remains required. 201 Pytest tests, Ruff and package checks passed.
