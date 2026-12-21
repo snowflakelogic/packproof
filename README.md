@@ -2,7 +2,7 @@
 
 PackProof is a packaging artwork review tool in development. Its goal is to help design and compliance teams find label issues, follow revisions and see who authorized a file for print.
 
-**Phase 5 adds version-specific artwork transcription and image evidence.** Designers can upload or revise a pack, then request analysis of fictional challenge artwork. All six roles can inspect the original image, extracted fields, uncertainty and OCR matches. Packaging checks, approvals and reporting remain planned. Extraction never authorizes printing.
+**Phase 6 adds deterministic packaging checks.** Designers upload or revise a fictional pack and start extraction. All six roles can inspect the evidence, run checks and compare versions. A check never authorizes printing. Human approvals and in-app CSV export are still pending.
 
 The browser sends a Supabase access token to FastAPI. The API checks its signature and claims, then reads the current active profile and application role from PostgreSQL. Health probes are public. Keep the demo private and use synthetic data.
 
@@ -157,6 +157,24 @@ Missing resources return 404. Stale retries, duplicate reservations and unavaila
 
 The worker runs in the API process. A restart may interrupt an active task. After five minutes the status endpoint treats it as interrupted and a retry closes the abandoned run. The browser never resubmits automatically. A completed result survives restart. Keep a single worker on small instances. Bump `PIPELINE` in `backend/app/extraction/service.py` when changing OCR settings, prompts, schemas or matching logic. Stored evidence stays accessible by run ID.
 
+#### Check a version
+
+Apply migrations through `0005_validation_reports`. Choose a version with completed or partial extraction and select **Run packaging checks**. Open the product match to see how the title and supporting fields compare with other candidates. Each finding shows its rule number, observed text, expected value and reason. Use **Show on artwork** for available locations or **Text size evidence** for measured digits. A missing item may have no location. Review uncertain readings against the original even if there are zero confirmed issues.
+
+All active mapped roles can use these routes under `/api/v1/artworks/{artwork_id}/versions/{version_id}/validation`.
+
+| Method and input | Result |
+| --- | --- |
+| GET `?run_id=<uuid>` | Current report or JSON null when no check exists for these inputs |
+| POST with `{"run_id":"<uuid>"}` | Compute or reuse a report from the saved run and server-side product master |
+| GET `/{report_id}` | Retained snapshot for this version, including earlier catalogue and engine versions |
+
+An unknown or mismatched resource returns 404. Evidence that is unavailable or fails the version digest check returns 409. Requests require an authenticated account and active role. Checks use no additional AI requests. Partial extractions produce only manual review items.
+
+The engine compares the observed title, variant, ordered ingredients, quantity and price to the catalogue independently of the upload selection. It checks declarations, spelling, relative type size and claims under the exercise rules. Unresolved identity withholds catalogue comparisons. Size measurements approximate visible glyph height in image pixels. Reviewers should inspect unusual layouts, limited evidence, near matches and new paraphrases. See [the build log](BUILD_LOG.md) for thresholds and evaluation.
+
+Report snapshots are append-only and keyed by extraction run, engine revision and the digest of the selected code and ordered catalogue. Bump `ENGINE` in `backend/app/validation/report.py` when check behavior changes. The original version remains reachable through the immutable run. The [evaluation CSV](output/check_results.csv) covers A01–A12 only. The revised A02 is evaluated separately.
+
 ### Start the client
 
 In a second terminal at the repository root, run the following.
@@ -206,6 +224,8 @@ The default browser suite uses synthetic identities. Set `$env:LIVE_CATALOG = '1
 
 Also set `$env:LIVE_EXTRACTION = '1'` with both live flags to check existing extraction results for the original A02 pair in the private test workspace. This opt-in check assumes the supplied pair is the first revised record. It reads results without requesting new model work. The application itself has no filename-based selection logic.
 
+Set `$env:LIVE_VALIDATION = '1'` together with all three live flags to inspect the two saved A02 reports, rule evidence and measurements. For local Pytest install Tesseract with English data first. The validation suite renders new examples, runs real OCR and supplies controlled semantic transcripts. It makes no Gemini requests.
+
 With the channel unset, Playwright uses its managed Chromium browser. Install that browser with `npx.cmd playwright install chromium` if needed.
 
 ## Repository guide
@@ -219,4 +239,4 @@ With the channel unset, Playwright uses its managed Chromium browser. Install th
 | `frontend/e2e/` | Browser tests for status, catalogue states and live records |
 | [BUILD_LOG.md](BUILD_LOG.md) | Decisions, verification, corrections, costs and remaining work |
 
-The next milestone is deterministic product matching and rule evaluation using the stored evidence. Original input files, credentials and local runtime data stay out of version control.
+The next milestone is sequential human review and audit history. Original input files, credentials and local runtime data stay out of version control.

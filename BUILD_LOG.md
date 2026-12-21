@@ -281,3 +281,35 @@ The React view loads checks for the selected extraction. A reviewer can run a ch
 A deliberately unreadable section heading was initially presented as a confirmed typo. The updated logic respects the unreliable reading. I also found an overbroad equivalence that silently dropped “helps” from a claim. The revised matcher retains that qualifier, and an ungrouped contact candidate goes to review. Versioned these changes as rules-2. Replayed all 13 records with the same issue counts. A new two-panel synthetic image had reordered text, the wrong linked product, a unit error and a guarantee. Real Tesseract and an independently specified transcript identified the conflicting selection and located both issues on the left.
 
 167 backend tests, Ruff, dependency checks and 12 Chrome scenarios passed. Two more live reports took 146 ms and 99 ms on the first POST for each version. The earlier pair remains intact. Verified both stored extraction snapshots and image hashes, historical report count, all ten application-schema tables with RLS, three enabled guards, private bucket, no direct client grants and disabled registration. No destructive hosted tests.
+
+### Phase 6 | evaluation and boundaries
+
+I replayed the 13 existing Tesseract and Gemini records through reconciliation and the deterministic engine. A deliberately unrelated upload code tested independence from the user's selection. All 13 matched the visually identified catalogue products. The mandatory selection warning from that test is excluded from issue counts. An additional local OCR pass on a renamed A09 copy retained the product and unit error. The scoring and rule code receives no filenames or answer key.
+
+| Input | Product | Findings and visual cross-check |
+| --- | --- | --- |
+| A01 | P1 | No issue found |
+| A02 | P2 | 1.3, Rs 499 instead of Rs 449 |
+| A02_v2 | P2 | Corrected to Rs 449. No confirmed defect |
+| A03 | P3 | 1.2, missing 30 ml |
+| A04 | P7 | 3.2 and 3.3, cure and absolute guarantee. Both phrases also fall outside 3.1. Verify noisy ingredient OCR |
+| A05 | P8 | 1.11, missing Ascorbyl Glucoside at position 3 |
+| A06 | P4 | 1.5 and 1.7, batch and expiry missing |
+| A07 | P3 | 2.2, Niacinamde in title and ingredient list, DIRECTONS heading |
+| A08 | P6 | 1.2 manual review. Both visible quantities read 50 g. OCR introduced an extra digit |
+| A09 | P2 | 1.2, 200 g instead of 200 ml |
+| A10 | P5 | 1.8–1.10, only marketer details, missing manufacturing licence and care contact. Verify noisy ingredient OCR |
+| A11 | P1 | 1.4, missing tax wording. 2.1, price 4.8 px against a 10 px ingredient reference |
+| A12 | P8 | Ingredient reading flagged for review. Visual inspection found no discrepancy |
+
+[Submission dataset](output/check_results.csv) contains 16 issues across nine originals and three NONE rows after image inspection. Verified header, quoting, ID coverage, mutually exclusive NONE rows, rule references and exact replay equality. The CSV uses the short numbered IDs. The revision is evaluated separately. Four review findings across the sample were kept out of the defect count. Other ambiguous fields, including potential wordmarks attached to titles, remain visible. Ten issues had OCR regions, including nearby context for omissions. Missing text itself has no coordinates. The engine recorded 34 comparisons of numeral and ingredient heights.
+
+### How to interpret the checks
+
+- A unique exact title must lead the ranking. A fuzzy match needs at least 85% title similarity, ingredient or variant support and a six-point lead. The score weights title up to 80 points, ordered ingredient similarity of at least 75% up to 10, variant 6, quantity and MRP 2 each. These are ranking heuristics. A wrong price should have little influence on product identity.
+- Quantities and prices use exact decimal amounts and units. A tax line must be within 2.2 text heights vertically and five heights of horizontal separation to accommodate adjacent and wrapped lines. A syntactically plausible address, date or contact cannot establish its real-world validity. A six-digit PIN from marketing text alone is insufficient.
+- For 2.1 compare numerals to comparable, high-confidence capitalized ingredient words in original pixels. Allow half a pixel for rounding. Below the tolerance, a ratio above 0.8, weak OCR or an undersized reference requires review. A unique decimal price can locate digits even when the MRP prefix is misread. Short or ornate ingredient lines can yield too few usable words. This happened in both new single-panel examples. The engine withheld the size decision.
+- Spelling uses one edit for shorter terms and up to two for longer ones, preserving numbers. The heading vocabulary and phrase equivalences are finite. A listed variant can resemble a marketing line. Medical wording is barred with the stated exception for approved clinically proven claims. Absolute wording remains barred. Similar but unrecognized claims usually require semantic review. Different wording with low text overlap can still create false alarms.
+- Verification used controlled transcripts with real local OCR for three newly rendered PNGs. The external provider was never sent synthetic test renders. There was no access to the organizer's hidden examples or official grading key. This is a functional evaluation, with no estimate of general accuracy. No additional model calls, packages, billing or paid services in Phase 6. Incremental paid cost was zero.
+
+Human review, trusted timing and decision history, reusable in-app report export and deployment remain pending.
