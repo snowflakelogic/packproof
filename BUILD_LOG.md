@@ -313,3 +313,7 @@ I replayed the 13 existing Tesseract and Gemini records through reconciliation a
 - Verification used controlled transcripts with real local OCR for three newly rendered PNGs. The external provider was never sent synthetic test renders. There was no access to the organizer's hidden examples or official grading key. This is a functional evaluation, with no estimate of general accuracy. No additional model calls, packages, billing or paid services in Phase 6. Incremental paid cost was zero.
 
 Human review, trusted timing and decision history, reusable in-app report export and deployment remain pending.
+
+## Phase 7 · Rule 4
+
+Reproduced the 197-test baseline and original evaluation before implementation. The version guard protects file evidence. Revision inserts relied on uniqueness and a designer profile lock, leaving a need for a shared parent lock with decisions. Eight isolated transition cases first failed because the workflow module did not exist. They passed after implementing ordered roles, uploader exclusion, rejection and terminal states.
