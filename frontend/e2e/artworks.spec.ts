@@ -201,6 +201,150 @@ test('designer previews a drop, creates once, revises via file picker and opens 
   await fits(page)
 })
 
+test('mobile dashboard handles loading, retries, personal filters and refresh', async ({
+  page,
+}) => {
+  await fakeSession(page, 200, 'quality')
+  await page.setViewportSize({ width: 360, height: 800 })
+  let requests = 0
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const item = {
+    ...product,
+    artwork_id: 'art',
+    version_id: 'v2',
+    version_number: 2,
+    filename: 'sample.png',
+    state: 'quality',
+    responsible: 'quality',
+    mine: true,
+    printable_version_id: null,
+    pending_ms: 75000,
+    total_ms: 125000,
+    activity: version(2).uploaded_at,
+    checked: true,
+    confirmed: 1,
+    manual: 0,
+    extraction: 'success',
+  }
+  await page.route('**/api/v1/dashboard', async (route) => {
+    requests++
+    if (requests === 1) {
+      await wait
+      return route.fulfill({ status: 503 })
+    }
+    const n = requests === 2 ? 0 : 1
+    return route.fulfill({
+      json: {
+        as_of: item.activity,
+        artworks: n,
+        versions: 2 * n,
+        pending: n,
+        returned: 0,
+        printable: 0,
+        awaiting_checks: 0,
+        with_issues: n,
+        no_confirmed: 0,
+        with_manual: 0,
+        by_type: n ? { MRP_MISMATCH: 1 } : {},
+        by_category: n ? { '1': 1 } : {},
+        items: n ? [item] : [],
+        stages: [
+          {
+            role: 'quality',
+            pending: n,
+            longest_pending_ms: n ? 75000 : null,
+            completed: 0,
+            rejected: 0,
+            average_ms: null,
+            longest_completed_ms: null,
+          },
+        ],
+      },
+    })
+  })
+  await page.goto('/dashboard')
+  await expect(page.getByText('Loading dashboard…')).toBeVisible()
+  release()
+  await page.getByRole('button', { name: 'Retry dashboard' }).click()
+  await expect(page.getByText(/No artworks yet/)).toBeVisible()
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await page.getByRole('button', { name: /Awaiting my review.*1/ }).click()
+  await expect(page.getByLabel('Filter work queue')).toHaveValue('mine')
+  await expect(page.getByText('Waiting 1m 15s')).toBeVisible()
+  await expect(page.getByText(/mrp mismatch/i)).toBeVisible()
+  await fits(page)
+  await page.getByRole('button', { name: /Ready to print/ }).click()
+  await expect(page.getByText(/No artworks in this queue/)).toBeVisible()
+  await page.getByLabel('Filter work queue').selectOption('quality')
+  await expect(
+    page.getByRole('link', { name: /Test moisturiser/ }),
+  ).toHaveAttribute('href', '/artworks/art')
+})
+
+test('live designer downloads revised, original and historical report snapshots', async ({
+  page,
+}) => {
+  test.skip(
+    process.env.LIVE_REPORTS !== '1' || process.env.LIVE_CATALOG !== '1',
+    'Requires saved hosted checks',
+  )
+  test.setTimeout(90000)
+  await liveSignIn(page)
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await expect(page.getByText(/2 total versions/)).toBeVisible({
+    timeout: 15000,
+  })
+  await expect(
+    page.getByRole('button', { name: /Manual review 1/ }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Ready to print 0/ }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: /A02_v2/i }).click()
+  const panel = page.getByRole('region', { name: 'Saved checks' })
+  async function open() {
+    await panel
+      .getByRole('button', { name: /Check reports/ })
+      .click({ timeout: 15000 })
+    await expect(panel.getByRole('option')).toHaveCount(2, { timeout: 15000 })
+  }
+  async function download(number: number) {
+    const pending = page.waitForEvent('download')
+    await panel.getByRole('button', { name: 'Download CSV' }).click()
+    const file = await pending
+    expect(file.suggestedFilename()).toContain('-v' + number + '-')
+    const chunks: Buffer[] = []
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk)
+    const csv = Buffer.concat(chunks).toString('utf8')
+    expect(csv.startsWith('artwork,error_type,detail\r\n')).toBe(true)
+    return csv
+  }
+  await open()
+  const revised = await download(2)
+  expect(revised.match(/,MANUAL_REVIEW,/g)).toHaveLength(4)
+  expect(revised).not.toMatch(/,(NONE|MRP_MISMATCH),/)
+  await page.locator('aside button').last().click()
+  await open()
+  await expect(panel).toContainText('Superseded')
+  expect(await download(1)).toMatch(/MRP_MISMATCH,.*499.*449/)
+  await panel.getByRole('button', { name: /Locate rule 1.3/ }).click()
+  await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
+  await panel.getByRole('combobox').selectOption({ index: 1 })
+  await expect(panel).toContainText('Historical check')
+  await expect(panel).toContainText('rules-1')
+  await expect(page.getByTestId('ocr-highlight')).toHaveCount(0)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await download(1)
+  await fits(page)
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await expect(page.getByText(/2 total versions/)).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
 test('private live workspace opens a revision and its original', async ({
   page,
 }) => {
@@ -523,9 +667,22 @@ for (const reject of [true, false]) {
           return route.fulfill({ json: state() })
         }
         if (path.endsWith('/workflow')) return route.fulfill({ json: state() })
+        if (path.endsWith('/reports'))
+          return route.fulfill({
+            json: [
+              {
+                id: 'report',
+                engine: 'saved-rules',
+                created_at: at,
+                extraction_status: 'success',
+              },
+            ],
+          })
+        if (path.endsWith('/check.csv')) return route.fulfill({ status: 503 })
         if (path.endsWith('/validation/report'))
           return route.fulfill({
             json: {
+              id: 'report',
               created_at: at,
               version_id: 'v1',
               run_id: 'r',
@@ -598,6 +755,13 @@ for (const reject of [true, false]) {
         .getByRole('button', { name: 'View decision report' })
         .click()
       await expect(tracker).toContainText('saved-rules')
+      if (reject) {
+        await page.getByRole('button', { name: /Check reports/ }).click()
+        await page.getByRole('button', { name: 'Download CSV' }).click()
+        await expect(
+          page.getByRole('button', { name: 'Retry download' }),
+        ).toBeVisible()
+      }
       if (reject) await fits(page)
     },
   )

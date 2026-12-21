@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { LogOut, BookOpen, UserRound, Images } from 'lucide-react'
+import {
+  LogOut,
+  BookOpen,
+  UserRound,
+  Images,
+  LayoutDashboard,
+} from 'lucide-react'
+import { Dashboard } from './Dashboard'
 import { Library, Details } from './Artworks'
 import { NewArtwork } from './ArtworkUpload'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
@@ -82,6 +89,10 @@ export function Workspace({ onLogout }: { onLogout: () => void }) {
     <>
       <div className="flex flex-wrap-reverse items-center justify-between gap-4 border-b border-[#d8dfd9] py-4">
         <nav aria-label="Workspace" className="flex flex-wrap gap-1">
+          <NavLink className={navigation} to="/dashboard">
+            <LayoutDashboard size={16} aria-hidden="true" />
+            Dashboard
+          </NavLink>
           <NavLink className={navigation} to="/artworks">
             <Images size={16} aria-hidden="true" />
             Artworks
@@ -112,6 +123,10 @@ export function Workspace({ onLogout }: { onLogout: () => void }) {
       </div>
       <div className="py-8 sm:py-12">
         <Routes>
+          <Route
+            path="/dashboard"
+            element={<Dashboard designer={canUpload} />}
+          />
           <Route
             path="/artworks"
             element={<Library canUpload={canUpload} role={user.role} />}

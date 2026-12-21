@@ -93,6 +93,7 @@ export function UploadForm({
     },
     onSuccess: async () => {
       await cache.invalidateQueries({ queryKey: ['artworks'] })
+      void cache.invalidateQueries({ queryKey: ['dashboard'] })
       await cache.invalidateQueries({ queryKey: ['workflow'] })
     },
     onSettled: () => {

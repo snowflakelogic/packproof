@@ -357,3 +357,7 @@ Added authenticated report history and downloads from saved checks only. The cur
 ### B. Reporting API
 
 Grouped versions in SQL and ranked runs by time and ID. Shared workflow and catalogue logic avoids treating a clean check as print permission. The isolated query count stayed constant from one to seven artworks. Pytest 198 passed with Ruff and dependency checks. Real hosted reads via local FastAPI as designer and design lead showed one pending revision, manual attention and no print authorization. Four snapshot exports matched after restarting FastAPI. I initially counted Alembic separately in the verification script. The actual twelve tables include alembic_version. Digests of all twelve were unchanged.
+
+### C. Workspace
+
+Added a responsive dashboard, stage queues, timing cards, current defect breakdown and a version-specific report selector. Reused artwork evidence highlighting and sign-in checks. TanStack Query refreshes after changes and when returning to the dashboard. Chrome passed 16 scenarios including the live designer’s actual downloads, original MRP evidence, a historical check and mobile layout. Synthetic scenarios cover loading, retries, filtering and failed downloads. Vitest 19 passed. ESLint, Prettier, TypeScript and Vite passed.

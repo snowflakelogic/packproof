@@ -4,6 +4,7 @@ import { Check, X, ClipboardList, RefreshCw } from 'lucide-react'
 import { libraryUrl, type Version } from './artwork'
 import { AccessError, authorizedGet, authorizedRequest } from './session'
 import { Results, type Saved } from './Validation'
+import { Reports } from './Reports'
 import type { Selection } from './Extraction'
 
 interface Event {
@@ -246,7 +247,7 @@ export function Review({
   locate,
 }: {
   version: Version
-  locate: Locate
+  locate: (s: Selection | undefined) => void
 }) {
   const cache = useQueryClient()
   const key = ['workflow', version.id]
@@ -263,6 +264,8 @@ export function Review({
   function refresh() {
     for (const prefix of [
       ['artworks'],
+      ['dashboard'],
+      ['reports', version.id],
       ['validation', version.id],
       ['extraction', version.id],
     ]) {
@@ -286,6 +289,7 @@ export function Review({
     onSuccess: async (data) => {
       await cache.cancelQueries({ queryKey: key })
       cache.setQueryData(key, data)
+      void cache.invalidateQueries({ queryKey: ['dashboard'] })
       void cache.invalidateQueries({ queryKey: ['artworks'] })
     },
     onError: () => {
@@ -311,172 +315,186 @@ export function Review({
   const ready = view.printable_version_id === version.id
   const closed = ['ready', 'superseded', 'rejected'].includes(view.state)
   return (
-    <section
-      aria-label="Human review"
-      className="art-panel space-y-3 p-4 text-sm [overflow-wrap:anywhere]"
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <ClipboardList size={18} />
-          Human review
-        </h2>
-        <button
-          aria-label="Refresh review"
-          type="button"
-          disabled={query.isFetching || submit.isPending}
-          className="cursor-pointer p-1"
-          onClick={() => {
-            refresh()
-            void query.refetch()
-          }}
-        >
-          <RefreshCw size={15} />
-        </button>
-      </div>
-      <div
-        className={
-          'rounded-lg p-3 ' +
-          (ready
-            ? 'bg-emerald-100'
-            : view.state === 'rejected'
-              ? 'bg-rose-50 text-rose-900'
-              : 'bg-[#eef5f0]')
-        }
+    <>
+      <Reports
+        path={path}
+        version={version}
+        current={view.report_id}
+        state={stageName(view.state)}
+        printable={ready}
+        locate={locate}
+      />
+      <section
+        aria-label="Human review"
+        className="art-panel space-y-3 p-4 text-sm [overflow-wrap:anywhere]"
       >
-        <strong>
-          {ready
-            ? 'Ready to print · v' + version.version_number
-            : !closed
-              ? 'Awaiting ' + stageName(view.state)
-              : stageName(view.state)}
-        </strong>
-        {view.state === 'ready' && !ready && <p>Print on hold. {view.block}</p>}
-        {view.state === 'rejected' && (
-          <p className="mt-1">{view.events.at(-1)?.comment}</p>
-        )}
-        {view.pending_since && (
-          <p className="mt-1 text-xs">Since {date(view.pending_since)}</p>
-        )}
-        {view.total_ms !== null && (
-          <p className="text-xs">Total review · {duration(view.total_ms)}</p>
-        )}
-      </div>
-      <ol className="space-y-2">
-        {view.stages.map((stage, i) => {
-          const ev = view.events.find((e) => e.prior === stage)
-          const pending = view.responsible === stage
-          const done = ev?.action === 'approved',
-            rejected = ev?.action === 'rejected'
-          return (
-            <li
-              key={stage}
-              className={
-                'flex items-center gap-2 ' + (pending ? 'font-semibold' : '')
-              }
-            >
-              <span
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <ClipboardList size={18} />
+            Human review
+          </h2>
+          <button
+            aria-label="Refresh review"
+            type="button"
+            disabled={query.isFetching || submit.isPending}
+            className="cursor-pointer p-1"
+            onClick={() => {
+              refresh()
+              void query.refetch()
+            }}
+          >
+            <RefreshCw size={15} />
+          </button>
+        </div>
+        <div
+          className={
+            'rounded-lg p-3 ' +
+            (ready
+              ? 'bg-emerald-100'
+              : view.state === 'rejected'
+                ? 'bg-rose-50 text-rose-900'
+                : 'bg-[#eef5f0]')
+          }
+        >
+          <strong>
+            {ready
+              ? 'Ready to print · v' + version.version_number
+              : !closed
+                ? 'Awaiting ' + stageName(view.state)
+                : stageName(view.state)}
+          </strong>
+          {view.state === 'ready' && !ready && (
+            <p>Print on hold. {view.block}</p>
+          )}
+          {view.state === 'rejected' && (
+            <p className="mt-1">{view.events.at(-1)?.comment}</p>
+          )}
+          {view.pending_since && (
+            <p className="mt-1 text-xs">Since {date(view.pending_since)}</p>
+          )}
+          {view.total_ms !== null && (
+            <p className="text-xs">Total review · {duration(view.total_ms)}</p>
+          )}
+        </div>
+        <ol className="space-y-2">
+          {view.stages.map((stage, i) => {
+            const ev = view.events.find((e) => e.prior === stage)
+            const pending = view.responsible === stage
+            const done = ev?.action === 'approved',
+              rejected = ev?.action === 'rejected'
+            return (
+              <li
+                key={stage}
                 className={
-                  'grid size-6 shrink-0 place-items-center rounded-full text-xs ' +
-                  (done || pending
-                    ? 'bg-[#153e36] text-white'
-                    : rejected
-                      ? 'bg-rose-100 text-rose-900'
-                      : 'bg-gray-100')
+                  'flex items-center gap-2 ' + (pending ? 'font-semibold' : '')
                 }
               >
-                {done ? (
-                  <Check size={14} />
-                ) : rejected ? (
-                  <X size={14} />
-                ) : (
-                  i + 1
-                )}
-              </span>
-              {stageName(stage)}
-              <span className="ml-auto text-xs">
-                {pending
-                  ? 'Pending · ' + duration(view.elapsed_ms ?? 0)
-                  : ev
-                    ? stageName(ev.action)
-                    : closed
-                      ? '—'
-                      : 'Waiting'}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
-      {!closed && view.block && (
-        <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
-          {view.block}
-        </p>
-      )}
-      {view.can_reject && view.report_id && (
-        <Snapshot
-          key={view.report_id}
-          current
-          id={view.report_id}
-          path={path}
-          version={version.id}
-          locate={locate}
-        />
-      )}
-      {view.can_approve && view.needs_note && (
-        <p className="text-xs">
-          A review note is required. Design Lead sign-off can forward issues for
-          brand review. Confirmed issues block all later approvals.
-        </p>
-      )}
-      {submit.isError && (
-        <p role="alert" className="text-rose-900">
-          {submit.error instanceof AccessError && submit.error.status === 409
-            ? 'Review changed. Check the latest version and report.'
-            : 'Decision could not be confirmed. Check history before retrying.'}
-        </p>
-      )}
-      {submit.isSuccess && <p role="status">Decision recorded.</p>}
-      <Decision
-        key={view.cursor + view.report_id}
-        view={view}
-        number={version.version_number}
-        busy={submit.isPending}
-        send={(action, comment, ack) =>
-          submit.mutate({ action, comment, ack, previous: view })
-        }
-      />
-      <details className="border-t border-[#d8dfd9] pt-3">
-        <summary className="cursor-pointer font-semibold">
-          Review history · {view.events.length}
-        </summary>
-        <ol className="mt-2 space-y-3 text-xs leading-5">
-          {view.events.map((e) => (
-            <li className="border-l-2 border-[#b9d3c5] pl-3" key={e.id}>
-              <strong>
-                {stageName(e.action)} · {e.actor_name ?? 'System'}
-              </strong>
-              {e.actor_role && <p>{stageName(e.actor_role)}</p>}
-              <p>
-                {date(e.occurred_at)}{' '}
-                {e.duration_ms !== null && ' · ' + duration(e.duration_ms)}
-              </p>
-              <p>
-                {e.prior && stageName(e.prior) + ' → '}
-                {stageName(e.resulting)}
-              </p>
-              {e.acknowledged && <p>Evidence reviewed</p>}
-              {e.comment && <p className="whitespace-pre-wrap">{e.comment}</p>}
-              {e.report_id && (
-                <Snapshot
-                  id={e.report_id}
-                  path={path}
-                  version={version.id}
-                  locate={locate}
-                />
-              )}
-            </li>
-          ))}
+                <span
+                  className={
+                    'grid size-6 shrink-0 place-items-center rounded-full text-xs ' +
+                    (done || pending
+                      ? 'bg-[#153e36] text-white'
+                      : rejected
+                        ? 'bg-rose-100 text-rose-900'
+                        : 'bg-gray-100')
+                  }
+                >
+                  {done ? (
+                    <Check size={14} />
+                  ) : rejected ? (
+                    <X size={14} />
+                  ) : (
+                    i + 1
+                  )}
+                </span>
+                {stageName(stage)}
+                <span className="ml-auto text-xs">
+                  {pending
+                    ? 'Pending · ' + duration(view.elapsed_ms ?? 0)
+                    : ev
+                      ? stageName(ev.action)
+                      : closed
+                        ? '—'
+                        : 'Waiting'}
+                </span>
+              </li>
+            )
+          })}
         </ol>
-      </details>
-    </section>
+        {!closed && view.block && (
+          <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+            {view.block}
+          </p>
+        )}
+        {view.can_reject && view.report_id && (
+          <Snapshot
+            key={view.report_id}
+            current
+            id={view.report_id}
+            path={path}
+            version={version.id}
+            locate={locate}
+          />
+        )}
+        {view.can_approve && view.needs_note && (
+          <p className="text-xs">
+            A review note is required. Design Lead sign-off can forward issues
+            for brand review. Confirmed issues block all later approvals.
+          </p>
+        )}
+        {submit.isError && (
+          <p role="alert" className="text-rose-900">
+            {submit.error instanceof AccessError && submit.error.status === 409
+              ? 'Review changed. Check the latest version and report.'
+              : 'Decision could not be confirmed. Check history before retrying.'}
+          </p>
+        )}
+        {submit.isSuccess && <p role="status">Decision recorded.</p>}
+        <Decision
+          key={view.cursor + view.report_id}
+          view={view}
+          number={version.version_number}
+          busy={submit.isPending}
+          send={(action, comment, ack) =>
+            submit.mutate({ action, comment, ack, previous: view })
+          }
+        />
+        <details className="border-t border-[#d8dfd9] pt-3">
+          <summary className="cursor-pointer font-semibold">
+            Review history · {view.events.length}
+          </summary>
+          <ol className="mt-2 space-y-3 text-xs leading-5">
+            {view.events.map((e) => (
+              <li className="border-l-2 border-[#b9d3c5] pl-3" key={e.id}>
+                <strong>
+                  {stageName(e.action)} · {e.actor_name ?? 'System'}
+                </strong>
+                {e.actor_role && <p>{stageName(e.actor_role)}</p>}
+                <p>
+                  {date(e.occurred_at)}{' '}
+                  {e.duration_ms !== null && ' · ' + duration(e.duration_ms)}
+                </p>
+                <p>
+                  {e.prior && stageName(e.prior) + ' → '}
+                  {stageName(e.resulting)}
+                </p>
+                {e.acknowledged && <p>Evidence reviewed</p>}
+                {e.comment && (
+                  <p className="whitespace-pre-wrap">{e.comment}</p>
+                )}
+                {e.report_id && (
+                  <Snapshot
+                    id={e.report_id}
+                    path={path}
+                    version={version.id}
+                    locate={locate}
+                  />
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
+      </section>
+    </>
   )
 }

@@ -17,6 +17,33 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+it('downloads CSV through authenticated fetch and rejects HTML fallbacks', async () => {
+  const { authorizedCsv } = await import('./session')
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response('₹499', {
+        headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+      }),
+    )
+    .mockResolvedValueOnce(new Response('private html'))
+  vi.stubGlobal('fetch', request)
+  const signal = new AbortController().signal
+  expect(await (await authorizedCsv('/check.csv', signal)).text()).toBe('₹499')
+  expect(request).toHaveBeenCalledWith(
+    '/check.csv',
+    expect.objectContaining({
+      headers: { Authorization: 'Bearer synthetic' },
+      redirect: 'error',
+      cache: 'no-store',
+    }),
+  )
+  await expect(authorizedCsv('/check.csv', signal)).rejects.toMatchObject({
+    status: 502,
+    message: 'Access unavailable',
+  })
+})
+
 it('uses bearer credentials only for authorized calls', async () => {
   const { authorizedGet } = await import('./session')
   const request = vi.fn().mockResolvedValue(Response.json([]))

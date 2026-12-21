@@ -59,6 +59,21 @@ export async function authorizedRequest(
   signal: AbortSignal,
   body?: object,
 ) {
+  return (await authorizedResponse(url, signal, body)).json()
+}
+
+export async function authorizedCsv(url: string, signal: AbortSignal) {
+  const response = await authorizedResponse(url, signal)
+  if (response.headers.get('content-type')?.split(';')[0] !== 'text/csv')
+    throw new AccessError(502)
+  return response.blob()
+}
+
+async function authorizedResponse(
+  url: string,
+  signal: AbortSignal,
+  body?: object,
+) {
   const token = await accessToken()
   const response = await fetch(url, {
     method: body ? 'POST' : 'GET',
@@ -72,7 +87,7 @@ export async function authorizedRequest(
     redirect: 'error',
   })
   await checkStatus(response.status, token)
-  return response.json()
+  return response
 }
 
 export async function authorizedUpload<T>(

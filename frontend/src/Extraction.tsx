@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle, ScanText, ScanLine } from 'lucide-react'
 import { libraryUrl, type Version } from './artwork'
@@ -287,6 +287,9 @@ export function Extraction({
     refetchInterval: (q) => (q.state.data?.status === 'running' ? 2000 : false),
   })
   const run = state.data
+  useEffect(() => {
+    if (run?.id) void cache.invalidateQueries({ queryKey: ['dashboard'] })
+  }, [cache, run?.id, run?.status])
   const retry = run?.status === 'failed' || run?.status === 'partial'
   const hasResult = run?.status === 'success' || run?.status === 'partial'
   const payload = useQuery<Payload>({

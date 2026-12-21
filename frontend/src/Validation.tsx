@@ -42,6 +42,7 @@ interface Report {
   }[]
 }
 export interface Saved {
+  id: string
   report: Report
   run_id: string
   version_id: string
@@ -225,6 +226,8 @@ export function Validation({
     networkMode: 'always',
     onSuccess: (data) => {
       cache.setQueryData(key, data)
+      void cache.invalidateQueries({ queryKey: ['dashboard'] })
+      void cache.invalidateQueries({ queryKey: ['reports', version.id] })
       void cache.invalidateQueries({ queryKey: ['workflow', version.id] })
     },
   })
