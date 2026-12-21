@@ -51,9 +51,22 @@ async function checkStatus(status: number, token: string) {
 }
 
 export async function authorizedGet(url: string, signal: AbortSignal) {
+  return authorizedRequest(url, signal)
+}
+
+export async function authorizedRequest(
+  url: string,
+  signal: AbortSignal,
+  body?: object,
+) {
   const token = await accessToken()
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
+    method: body ? 'POST' : 'GET',
+    body: body ? JSON.stringify(body) : undefined,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     cache: 'no-store',
     redirect: 'error',

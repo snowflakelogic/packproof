@@ -56,6 +56,30 @@ it('keeps a newer session when an old request returns 401', async () => {
   expect(auth.signOut).not.toHaveBeenCalled()
 })
 
+it('sends extraction confirmation with bearer auth and hides provider failures', async () => {
+  const { authorizedRequest } = await import('./session')
+  const send = vi
+    .fn()
+    .mockResolvedValue(new Response('provider detail', { status: 403 }))
+  vi.stubGlobal('fetch', send)
+  await expect(
+    authorizedRequest('/extraction', new AbortController().signal, {
+      confirm_fictional: true,
+    }),
+  ).rejects.toMatchObject({ status: 403, message: 'Access unavailable' })
+  expect(send).toHaveBeenCalledWith(
+    '/extraction',
+    expect.objectContaining({
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer synthetic',
+        'Content-Type': 'application/json',
+      },
+      body: '{"confirm_fictional":true}',
+    }),
+  )
+})
+
 it('blocks a request when there is no session', async () => {
   const { authorizedGet } = await import('./session')
   auth.getSession.mockResolvedValue({ data: { session: null } })

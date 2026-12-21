@@ -76,7 +76,14 @@ test('reviewer sees library states and filters but cannot start uploads', async 
   await page.route(root + '/art/versions/*/preview', (route) =>
     route.fulfill({ status: 404 }),
   )
+  await page.route(root + '/art/versions/*/extraction', (route) =>
+    route.fulfill({ body: 'null', contentType: 'application/json' }),
+  )
   await page.getByText(product.product_name).click()
+  await expect(page.getByText('No analysis yet')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Analyze artwork' }),
+  ).toHaveCount(0)
   await expect(page.getByText('Preview unavailable.')).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Upload revision' }),
@@ -98,6 +105,8 @@ test('designer previews a drop, creates once, revises via file picker and opens 
   await page.route(root + '**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path.endsWith('/extraction'))
+      return route.fulfill({ body: 'null', contentType: 'application/json' })
     if (request.method() === 'POST') {
       expect(request.headers().authorization).toBe('Bearer synthetic')
       posted.push(request.postDataBuffer()!.toString('latin1'))
@@ -181,8 +190,147 @@ test('private live workspace opens a revision and its original', async ({
   const versions = page.locator('aside button')
   await expect(versions.nth(1)).toBeVisible({ timeout: 15000 })
   await visibleImage(page, 'Artwork version ' + (await versions.count()))
+  if (process.env.LIVE_EXTRACTION === '1') {
+    await expect(page.getByText('Extraction complete')).toBeVisible({
+      timeout: 15000,
+    })
+    await page.getByRole('button', { name: /MRP.*449/ }).click()
+    await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
+  }
   await versions.last().click()
   await visibleImage(page, 'Artwork version 1')
+  if (process.env.LIVE_EXTRACTION === '1') {
+    await expect(page.getByTestId('ocr-highlight')).toHaveCount(0)
+    await page.getByRole('button', { name: /MRP.*499/ }).click()
+    await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
+    await page.getByText('Raw OCR text').click()
+    await expect(page.locator('pre')).toContainText('499.00')
+    await page
+      .locator('summary')
+      .filter({ hasText: /^Ingredients/ })
+      .click()
+    await page.getByRole('button', { name: /ingredients.*Biotin/i }).click()
+    await expect(page.getByTestId('ocr-highlight')).toHaveCount(1)
+    const bounds = await page.getByTestId('ocr-highlight').boundingBox()
+    const original = await page
+      .getByRole('img', { name: 'Artwork version 1' })
+      .boundingBox()
+    expect(bounds!.x).toBeGreaterThan(original!.x + original!.width / 2)
+    await page.getByRole('button', { name: 'Show all matches' }).click()
+    await expect(page.getByTestId('ocr-highlight')).toHaveCount(2)
+  }
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/login$/)
+})
+
+test('designer starts, polls, inspects a partial reading, handles a failed retry and recovers', async ({
+  page,
+}) => {
+  await fakeSession(page, 200, 'designer')
+  let starts = 0
+  const payload = {
+    id: 'r',
+    version_id: 'v1',
+    status: 'running',
+    model: 'fixture',
+    duration_ms: 100,
+  }
+  const status = () => ({
+    ...payload,
+    status: ['running', 'partial', 'failed', 'success'][starts],
+    error: starts === 1 ? 'quota' : starts === 2 ? 'ocr' : null,
+  })
+  await page.route(root + '/art', (r) => r.fulfill({ json: artwork(1) }))
+  await page.route(root + '/art/versions', (r) =>
+    r.fulfill({ json: [version(1)] }),
+  )
+  await page.route(root + '/art/versions/v1/preview', (r) =>
+    r.fulfill({
+      json: {
+        url:
+          'data:image/svg+xml,' +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="white"/></svg>',
+          ),
+      },
+    }),
+  )
+  await page.route(root + '/art/versions/v1/extraction**', (r) => {
+    if (r.request().method() === 'POST') {
+      expect(r.request().postDataJSON()).toEqual(
+        starts
+          ? { confirm_fictional: true, run_id: 'r' }
+          : { confirm_fictional: true },
+      )
+      starts++
+      return r.fulfill({ status: 202, json: payload })
+    }
+    if (r.request().url().includes('/result?')) {
+      return r.fulfill({
+        json: {
+          run: status(),
+          result: {
+            ocr: { raw_text: 'Some text', engine: 'fixture' },
+            transcript: starts === 1 ? null : {},
+            fields: [
+              {
+                field: 'mrp',
+                source: 'ocr',
+                raw: 'Rs 42',
+                normalized: '42',
+                status: 'ambiguous',
+                alternatives: [],
+                evidence: [
+                  {
+                    text: 'Rs 42',
+                    confidence: 78,
+                    box: { x: 0.3, y: 0.2, w: 0.4, h: 0.1 },
+                  },
+                ],
+              },
+              {
+                field: 'variant',
+                status: 'missing',
+                evidence: [],
+                alternatives: [],
+              },
+            ],
+          },
+        },
+      })
+    }
+    return starts
+      ? r.fulfill({ json: status() })
+      : r.fulfill({ body: 'null', contentType: 'application/json' })
+  })
+  await page.goto('/artworks/art')
+  const start = page.getByRole('button', { name: 'Analyze artwork' })
+  await expect(start).toBeDisabled()
+  await page.getByRole('checkbox').check()
+  await start.click()
+  await expect(page.getByText('Processing version 1…')).toBeVisible()
+  await expect(page.getByText('Partial extraction')).toBeVisible()
+  await expect(
+    page.getByText('Gemini quota reached.', { exact: false }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: /MRP.*42/ }).click()
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 780 })
+    const rect = await page
+      .getByRole('img', { name: 'Artwork version 1' })
+      .boundingBox()
+    const hit = await page.getByTestId('ocr-highlight').boundingBox()
+    expect(Math.abs(hit!.x - rect!.x - rect!.width * 0.3)).toBeLessThan(1)
+    expect(Math.abs(hit!.y - rect!.y - rect!.height * 0.2)).toBeLessThan(1)
+    expect(Math.abs(hit!.width - rect!.width * 0.4)).toBeLessThan(1)
+    expect(Math.abs(hit!.height - rect!.height * 0.1)).toBeLessThan(1)
+  }
+  await fits(page)
+  for (const label of ['Extraction failed', 'Extraction complete']) {
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button', { name: 'Retry analysis' }).click()
+    await expect(page.getByText(label)).toBeVisible({ timeout: 8000 })
+  }
+  await expect(page.getByText('missing', { exact: true })).toBeVisible()
+  expect(starts).toBe(3)
 })

@@ -13,6 +13,7 @@ import {
 import { authorizedGet } from './session'
 import { libraryUrl, formatSize, type Artwork, type Version } from './artwork'
 import { BackLink, UploadForm } from './ArtworkUpload'
+import { Extraction, Highlights, type Selection } from './Extraction'
 
 const date = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
@@ -194,7 +195,13 @@ export function Library({ canUpload }: { canUpload: boolean }) {
   )
 }
 
-function Preview({ version: v }: { version: Version }) {
+function Preview({
+  version: v,
+  selected,
+}: {
+  version: Version
+  selected?: Selection
+}) {
   const preview = useArt<{ url: string }>(
     '/' + v.artwork_id + '/versions/' + v.id + '/preview',
     true,
@@ -213,13 +220,16 @@ function Preview({ version: v }: { version: Version }) {
       />
     )
   return (
-    <img
-      src={preview.data.url}
-      alt={'Artwork version ' + v.version_number}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="mx-auto max-h-[70vh] object-contain shadow-md"
-    />
+    <div className="relative mx-auto w-fit max-w-full" id="source-image">
+      <img
+        src={preview.data.url}
+        alt={'Artwork version ' + v.version_number}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="block h-auto max-h-[70vh] max-w-full w-auto shadow-md"
+      />
+      {selected && <Highlights selection={selected} />}
+    </div>
   )
 }
 
@@ -242,6 +252,7 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
   const history = useArt<Version[]>(path + '/versions')
   const [selected, select] = useState('')
   const [base, setBase] = useState<number>()
+  const [selection, setSelection] = useState<Selection>()
   if (record.isError || history.isError)
     return (
       <Notice
@@ -257,6 +268,7 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
   const item = record.data
   const latest = history.data[0] ?? item.current_version
   const v = history.data.find((row) => row.id === selected) ?? latest
+  const active = selection?.version === v.id ? selection : undefined
   return (
     <section>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -287,7 +299,7 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
             }}
           />
         ) : (
-          <div className="art-panel min-w-0 overflow-hidden">
+          <div className="art-panel min-w-0 overflow-hidden lg:sticky lg:top-4">
             <div className="flex items-center justify-between gap-3 px-5 py-4">
               <h2 className="font-semibold">
                 Version {v.version_number}{' '}
@@ -298,8 +310,42 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
               <Status version={v} />
             </div>
             <div className="proof-grid p-4 sm:p-6">
-              <Preview key={v.id} version={v} />
+              <Preview key={v.id} version={v} selected={active} />
             </div>
+            {active && (
+              <div className="flex items-start justify-between gap-3 bg-amber-50 p-4 text-sm text-amber-950">
+                <div className="min-w-0 break-words">
+                  <strong className="capitalize">
+                    {active.item.field.replaceAll('_', ' ')}
+                  </strong>
+                  <p>{active.item.raw ?? 'No reading'}</p>
+                  <p className="mt-1 text-xs">
+                    {active.item.evidence.length
+                      ? active.related
+                        ? 'Showing matches near other ingredients'
+                        : 'Highlighted OCR matches'
+                      : 'No reliable OCR location'}
+                  </p>
+                  {active.related && (
+                    <button
+                      type="button"
+                      className="mt-1 cursor-pointer text-xs underline"
+                      onClick={() =>
+                        setSelection({ ...active, related: undefined })
+                      }
+                    >
+                      Show all matches
+                    </button>
+                  )}
+                </div>
+                <button
+                  className="cursor-pointer underline"
+                  onClick={() => setSelection(undefined)}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
             <div className="space-y-1 p-5 text-sm text-[#526961]">
               <p className="font-medium break-all text-[#153e36]">
                 {v.original_filename}
@@ -315,40 +361,54 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
             </div>
           </div>
         )}
-        <aside className="art-panel p-4">
-          <h2 className="mb-3 flex items-center gap-2 px-2 font-semibold">
-            <History size={18} />
-            Version history
-          </h2>
-          <ol className="space-y-2">
-            {history.data.map((row) => (
-              <li key={row.id}>
-                <button
-                  disabled={base !== undefined}
-                  aria-pressed={row.id === v.id}
-                  onClick={() => select(row.id)}
-                  className="w-full cursor-pointer rounded-xl border border-transparent p-3 text-left text-sm hover:bg-[#f2f7f4] aria-pressed:border-[#b9d3c5] aria-pressed:bg-[#eaf4ee] disabled:cursor-default"
-                >
-                  <span className="flex items-center justify-between font-semibold">
-                    Version {row.version_number}
-                    {row.id === latest.id && (
-                      <span className="text-xs font-medium">Current</span>
-                    )}
-                  </span>
-                  <span className="mt-1 block text-[#526961]">
-                    {row.uploader_name}
-                  </span>
-                  <time
-                    className="text-xs text-[#526961]"
-                    dateTime={row.uploaded_at}
+        <div className="min-w-0 space-y-4">
+          <aside className="art-panel p-4">
+            <h2 className="mb-3 flex items-center gap-2 px-2 font-semibold">
+              <History size={18} />
+              Version history
+            </h2>
+            <ol className="space-y-2">
+              {history.data.map((row) => (
+                <li key={row.id}>
+                  <button
+                    disabled={base !== undefined}
+                    aria-pressed={row.id === v.id}
+                    onClick={() => {
+                      select(row.id)
+                      setSelection(undefined)
+                    }}
+                    className="w-full cursor-pointer rounded-xl border border-transparent p-3 text-left text-sm hover:bg-[#f2f7f4] aria-pressed:border-[#b9d3c5] aria-pressed:bg-[#eaf4ee] disabled:cursor-default"
                   >
-                    {date.format(new Date(row.uploaded_at))}
-                  </time>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </aside>
+                    <span className="flex items-center justify-between font-semibold">
+                      Version {row.version_number}
+                      {row.id === latest.id && (
+                        <span className="text-xs font-medium">Current</span>
+                      )}
+                    </span>
+                    <span className="mt-1 block text-[#526961]">
+                      {row.uploader_name}
+                    </span>
+                    <time
+                      className="text-xs text-[#526961]"
+                      dateTime={row.uploaded_at}
+                    >
+                      {date.format(new Date(row.uploaded_at))}
+                    </time>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </aside>
+          {base === undefined && (
+            <Extraction
+              key={v.id}
+              version={v}
+              canAnalyze={canUpload}
+              selected={active}
+              onSelect={setSelection}
+            />
+          )}
+        </div>
       </div>
     </section>
   )
