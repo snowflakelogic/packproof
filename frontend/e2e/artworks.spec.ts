@@ -28,6 +28,29 @@ function version(n: number) {
 function artwork(n: number) {
   return { ...product, id: 'art', current_version: version(n) }
 }
+const pendingReview = {
+  state: 'design_lead',
+  responsible: 'design_lead',
+  stages: [
+    'design_lead',
+    'brand_manager',
+    'regulatory',
+    'quality',
+    'print_vendor',
+  ],
+  events: [],
+  elapsed_ms: 0,
+  total_ms: 0,
+  can_approve: false,
+  can_reject: false,
+  report_id: null,
+  cursor: 'start',
+}
+async function mockReview(page: Page) {
+  await page.route(root + '/art/versions/*/workflow', (route) =>
+    route.fulfill({ json: pendingReview }),
+  )
+}
 async function fits(page: Page) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -45,6 +68,7 @@ test('reviewer sees library states and filters but cannot start uploads', async 
   page,
 }) => {
   await fakeSession(page)
+  await mockReview(page)
   await page.setViewportSize({ width: 360, height: 780 })
   let calls = 0
   await page.route(root, (route) => {
@@ -105,6 +129,8 @@ test('designer previews a drop, creates once, revises via file picker and opens 
   await page.route(root + '**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path.endsWith('/workflow'))
+      return route.fulfill({ json: pendingReview })
     if (path.endsWith('/extraction'))
       return route.fulfill({ body: 'null', contentType: 'application/json' })
     if (request.method() === 'POST') {
@@ -197,6 +223,20 @@ test('private live workspace opens a revision and its original', async ({
     await page.getByRole('button', { name: /MRP.*449/ }).click()
     await expect(page.getByTestId('ocr-highlight').first()).toBeVisible()
     if (process.env.LIVE_VALIDATION === '1') {
+      if (process.env.LIVE_REVIEW === '1') {
+        const tracker = page.getByRole('region', {
+          name: 'Human review',
+          exact: true,
+        })
+        await expect(tracker).toContainText('Awaiting Design lead', {
+          timeout: 15000,
+        })
+        await tracker.getByText(/Review history/).click()
+        await expect(tracker).toContainText('Initialized · System')
+        await expect(
+          tracker.getByRole('button', { name: 'Approve stage' }),
+        ).toHaveCount(0)
+      }
       const panel = page.getByLabel('Packaging checks')
       await expect(panel).toContainText('No confirmed issues')
       await expect(panel).toContainText('Verify uncertain readings')
@@ -206,6 +246,17 @@ test('private live workspace opens a revision and its original', async ({
   await versions.last().click()
   await visibleImage(page, 'Artwork version 1')
   if (process.env.LIVE_EXTRACTION === '1') {
+    if (process.env.LIVE_REVIEW === '1') {
+      await expect(page.getByLabel('Human review')).toHaveCount(1, {
+        timeout: 15000,
+      })
+      await expect(
+        page.getByRole('region', { name: 'Human review', exact: true }),
+      ).toContainText('Superseded', { timeout: 15000 })
+      await expect(page.getByLabel('Human review')).not.toContainText(
+        'Awaiting Design lead',
+      )
+    }
     await expect(page.getByTestId('ocr-highlight')).toHaveCount(0)
     if (process.env.LIVE_VALIDATION === '1') {
       const panel = page.getByLabel('Packaging checks')
@@ -246,6 +297,7 @@ test('designer starts, polls, inspects a partial reading, handles a failed retry
 }) => {
   await fakeSession(page, 200, 'designer')
   let starts = 0
+  await mockReview(page)
   let attempts = 0
   await page.route(root + '/art/versions/v1/validation**', (r) => {
     if (r.request().method() === 'GET')
@@ -401,3 +453,152 @@ test('designer starts, polls, inspects a partial reading, handles a failed retry
   await expect(page.getByText('missing', { exact: true })).toBeVisible()
   expect(starts).toBe(3)
 })
+
+for (const reject of [true, false]) {
+  test(
+    reject
+      ? 'mobile rejection requires a reason and shows history'
+      : 'print confirmation handles a stale decision and retry',
+    async ({ page }) => {
+      const role = reject ? 'quality' : 'print_vendor'
+      await fakeSession(page, 200, role)
+      if (reject) await page.setViewportSize({ width: 360, height: 800 })
+      const record = { ...artwork(1), review_state: role }
+      const stages = [
+        'design_lead',
+        'brand_manager',
+        'regulatory',
+        'quality',
+        'print_vendor',
+      ]
+      const at = '2026-12-21T04:10:20Z'
+      let count = 0
+      const state = () => ({
+        stages,
+        cursor: 'c' + count,
+        report_id: 'report',
+        needs_note: true,
+        state: count === 2 ? (reject ? 'rejected' : 'ready') : role,
+        responsible: count === 2 ? (reject ? 'designer' : null) : role,
+        can_approve: count < 2,
+        can_reject: count < 2,
+        pending_since: count < 2 ? at : null,
+        elapsed_ms: 75000,
+        total_ms: 125000,
+        printable_version_id: count === 2 && !reject ? 'v1' : null,
+        events:
+          count === 2
+            ? [
+                {
+                  id: 'event',
+                  occurred_at: at,
+                  actor_name: 'Sample reviewer',
+                  actor_role: role,
+                  prior: role,
+                  resulting: reject ? 'rejected' : 'ready',
+                  duration_ms: 75000,
+                  action: reject ? 'rejected' : 'approved',
+                  comment: 'Verified the price field',
+                  report_id: 'report',
+                },
+              ]
+            : [],
+      })
+      await page.route(root + '**', async (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        if (request.method() === 'POST') {
+          expect(path.endsWith(reject ? '/reject' : '/approve')).toBe(true)
+          expect(request.postDataJSON()).toEqual({
+            cursor: 'c' + count,
+            comment: 'Verified the price field',
+            acknowledged: !reject,
+            report_id: 'report',
+          })
+          if (!reject && count === 0) {
+            count++
+            return route.fulfill({ status: 409 })
+          }
+          count = 2
+          return route.fulfill({ json: state() })
+        }
+        if (path.endsWith('/workflow')) return route.fulfill({ json: state() })
+        if (path.endsWith('/validation/report'))
+          return route.fulfill({
+            json: {
+              created_at: at,
+              version_id: 'v1',
+              run_id: 'r',
+              report: {
+                outcome: 'review',
+                engine: 'saved-rules',
+                match: {
+                  state: 'matched',
+                  matched_code: 'T1',
+                  selected_code: 'T1',
+                  candidates: [],
+                },
+                findings: [],
+                measurements: [],
+                uncertain_fields: ['mrp'],
+              },
+            },
+          })
+        if (path.endsWith('/extraction'))
+          return route.fulfill({
+            body: 'null',
+            contentType: 'application/json',
+          })
+        if (path.endsWith('/preview'))
+          return route.fulfill({
+            json: { url: 'data:image/png;base64,' + image },
+          })
+        if (path.endsWith('/versions'))
+          return route.fulfill({ json: [version(1)] })
+        return route.fulfill({
+          json: path.endsWith('/art') ? record : [record],
+        })
+      })
+      await page.goto('/artworks')
+      await page.getByLabel('Filter versions').selectOption('mine')
+      await page.getByText(product.product_name).click()
+      const tracker = page.getByLabel('Human review')
+      const send = async () => {
+        await tracker
+          .getByRole('button', {
+            name: reject ? 'Reject' : 'Confirm printable',
+          })
+          .click()
+        const confirm = tracker.getByRole('button', {
+          name: reject ? 'Confirm rejection' : 'Authorize print',
+        })
+        await expect(confirm).toBeDisabled()
+        await tracker.locator('textarea').fill('    ')
+        await expect(confirm).toBeDisabled()
+        await tracker.locator('textarea').fill('Verified the price field')
+        if (!reject) {
+          await expect(confirm).toBeDisabled()
+          await tracker.getByRole('checkbox').check()
+        }
+        await confirm.click()
+      }
+      await send()
+      if (!reject) {
+        await expect(tracker.getByRole('alert')).toContainText('Review changed')
+        await send()
+      }
+      await expect(tracker).toContainText(
+        reject ? 'Returned to design' : 'Ready to print · v1',
+      )
+      await tracker.getByText(/Review history/).click()
+      await expect(tracker).toContainText('Sample reviewer')
+      await expect(tracker).toContainText('Verified the price field')
+      await expect(tracker).toContainText('1m 15s')
+      await tracker
+        .getByRole('button', { name: 'View decision report' })
+        .click()
+      await expect(tracker).toContainText('saved-rules')
+      if (reject) await fits(page)
+    },
+  )
+}

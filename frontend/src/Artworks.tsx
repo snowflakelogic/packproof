@@ -14,6 +14,7 @@ import { authorizedGet } from './session'
 import { libraryUrl, formatSize, type Artwork, type Version } from './artwork'
 import { BackLink, UploadForm } from './ArtworkUpload'
 import { Extraction, Highlights, type Selection } from './Extraction'
+import { Review, stageName } from './Review'
 
 const date = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
@@ -58,16 +59,24 @@ function Status({ version }: { version: Version }) {
   )
 }
 
-export function Library({ canUpload }: { canUpload: boolean }) {
+export function Library({
+  canUpload,
+  role,
+}: {
+  canUpload: boolean
+  role: string
+}) {
   const query = useArt<Artwork[]>()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const rows = query.data?.filter(
-    ({ product_name, product_code, current_version: v }) =>
+    ({ product_name, product_code, review_state, current_version: v }) =>
       (filter === 'all' ||
-        (filter === 'revised'
-          ? v.version_number > 1
-          : v.version_number === 1)) &&
+        (filter === 'mine'
+          ? review_state === (canUpload ? 'rejected' : role)
+          : filter === 'revised'
+            ? v.version_number > 1
+            : v.version_number === 1)) &&
       [product_name, product_code, v.original_filename]
         .join(' ')
         .toLowerCase()
@@ -119,6 +128,9 @@ export function Library({ canUpload }: { canUpload: boolean }) {
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="all">All artworks</option>
+              <option value="mine">
+                {canUpload ? 'Returned to design' : 'Awaiting my review'}
+              </option>
               <option value="first">First version</option>
               <option value="revised">Revised</option>
             </select>
@@ -126,7 +138,13 @@ export function Library({ canUpload }: { canUpload: boolean }) {
           {rows?.length ? (
             <ul className="art-panel divide-y divide-[#e2e9e3] overflow-hidden">
               {rows.map(
-                ({ id, product_name, product_code, current_version: v }) => (
+                ({
+                  id,
+                  product_name,
+                  product_code,
+                  review_state,
+                  current_version: v,
+                }) => (
                   <li key={id}>
                     <Link
                       className="grid grid-cols-[1fr_auto] items-center gap-4 px-5 py-5 hover:bg-[#f0f7f2] sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:gap-7 sm:px-7"
@@ -158,7 +176,13 @@ export function Library({ canUpload }: { canUpload: boolean }) {
                         </time>
                       </div>
                       <div>
-                        <Status version={v} />
+                        {review_state ? (
+                          <p className="text-xs font-semibold">
+                            {stageName(review_state)}
+                          </p>
+                        ) : (
+                          <Status version={v} />
+                        )}
                       </div>
                       <ChevronRight className="justify-self-end" size={18} />
                     </Link>
@@ -362,6 +386,9 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
           </div>
         )}
         <div className="min-w-0 space-y-4">
+          {base === undefined && (
+            <Review key={'review-' + v.id} version={v} locate={setSelection} />
+          )}
           <aside className="art-panel p-4">
             <h2 className="mb-3 flex items-center gap-2 px-2 font-semibold">
               <History size={18} />

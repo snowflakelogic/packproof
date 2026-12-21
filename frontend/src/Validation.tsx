@@ -41,7 +41,7 @@ interface Report {
     box: Box
   }[]
 }
-interface Saved {
+export interface Saved {
   report: Report
   run_id: string
   version_id: string
@@ -55,7 +55,7 @@ function label(value: string) {
     .replace(/\bmrp\b/g, 'MRP')
 }
 
-function Results({
+export function Results({
   saved,
   show,
 }: {
@@ -223,7 +223,10 @@ export function Validation({
       authorizedRequest(url, new AbortController().signal, { run_id: runId }),
     retry: false,
     networkMode: 'always',
-    onSuccess: (data) => cache.setQueryData(key, data),
+    onSuccess: (data) => {
+      cache.setQueryData(key, data)
+      void cache.invalidateQueries({ queryKey: ['workflow', version.id] })
+    },
   })
   return (
     <section

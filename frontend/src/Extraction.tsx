@@ -309,6 +309,7 @@ export function Extraction({
       onSelect(undefined)
       setConfirmed(false)
       cache.setQueryData(key, value)
+      void cache.invalidateQueries({ queryKey: ['workflow', version.id] })
     },
     onError: () => void state.refetch(),
   })

@@ -19,6 +19,7 @@ export interface Version {
 }
 
 export interface Artwork {
+  review_state: string
   id: string
   product_name: string
   product_code: string

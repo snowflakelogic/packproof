@@ -112,7 +112,10 @@ export function Workspace({ onLogout }: { onLogout: () => void }) {
       </div>
       <div className="py-8 sm:py-12">
         <Routes>
-          <Route path="/artworks" element={<Library canUpload={canUpload} />} />
+          <Route
+            path="/artworks"
+            element={<Library canUpload={canUpload} role={user.role} />}
+          />
           <Route
             path="/artworks/new"
             element={

@@ -93,6 +93,7 @@ export function UploadForm({
     },
     onSuccess: async () => {
       await cache.invalidateQueries({ queryKey: ['artworks'] })
+      await cache.invalidateQueries({ queryKey: ['workflow'] })
     },
     onSettled: () => {
       submitting.current = false
