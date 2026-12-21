@@ -216,3 +216,21 @@ class ExtractionRun(Base):
         JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
         deferred=True,
     )
+
+
+class ValidationRecord(Base):
+    __tablename__ = "validation_reports"
+    __table_args__ = (
+        UniqueConstraint("run_id", "engine", "catalog_sha256", name="uq_check_inputs"),
+        CheckConstraint("length(catalog_sha256)=64", name="catalog_digest"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("extraction_runs.id"))
+    checked_by: Mapped[UUID] = mapped_column(ForeignKey("profiles.user_id"))
+    engine: Mapped[str] = mapped_column(String(48))
+    catalog_sha256: Mapped[str] = mapped_column(String(64))
+    report: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
