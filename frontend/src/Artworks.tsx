@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import {
   ChevronRight,
   FileImage,
@@ -274,7 +274,8 @@ export function Details({ canUpload }: { canUpload: boolean }) {
 function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
   const record = useArt<Artwork>(path)
   const history = useArt<Version[]>(path + '/versions')
-  const [selected, select] = useState('')
+  const [params, setParams] = useSearchParams()
+  const selected = params.get('version')
   const [base, setBase] = useState<number>()
   const [selection, setSelection] = useState<Selection>()
   if (record.isError || history.isError)
@@ -291,7 +292,16 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
     return <Notice label="Loading artwork…" />
   const item = record.data
   const latest = history.data[0] ?? item.current_version
-  const v = history.data.find((row) => row.id === selected) ?? latest
+  const v = selected ? history.data.find((row) => row.id === selected) : latest
+  if (!v)
+    return (
+      <p role="alert">
+        Version unavailable.{' '}
+        <Link className="underline" to={'/artworks' + path}>
+          Open current version
+        </Link>
+      </p>
+    )
   const active = selection?.version === v.id ? selection : undefined
   return (
     <section>
@@ -318,7 +328,7 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
             draft={{ id: item.id, base }}
             onCancel={() => setBase(undefined)}
             onSaved={() => {
-              select('')
+              setParams({}, { replace: true })
               setBase(undefined)
             }}
           />
@@ -401,7 +411,7 @@ function RecordView({ path, canUpload }: { path: string; canUpload: boolean }) {
                     disabled={base !== undefined}
                     aria-pressed={row.id === v.id}
                     onClick={() => {
-                      select(row.id)
+                      setParams({ version: row.id }, { replace: true })
                       setSelection(undefined)
                     }}
                     className="w-full cursor-pointer rounded-xl border border-transparent p-3 text-left text-sm hover:bg-[#f2f7f4] aria-pressed:border-[#b9d3c5] aria-pressed:bg-[#eaf4ee] disabled:cursor-default"

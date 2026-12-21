@@ -391,3 +391,11 @@ Verified the official Python 3.14.7 slim Bookworm and uv 0.12.21 amd64 manifests
 Added an exact optional HTTPS origin, explicit methods and headers, no cookies, and /api/health for direct SPA requests previously rewritten by Vite. 204 Pytest tests passed including denied preflights and authentication with an allowed origin. Ruff and installed dependency checks passed. Static startup command checks and the Docker health probe ran on a temporary Windows copy without challenge files or local settings. Health was ready after 1.61 seconds. Missing settings returned a sanitized 503 on database readiness. Linux startup and memory remain unverified.
 
 Read-only checks confirmed TLS in the client driver on the Session Pooler connection. PostgreSQL reported no SSL on the separate provider-side hop. Confirm that boundary with Supabase if end-to-end transport encryption is required. No connection settings were changed.
+
+### Frontend hosting preparation
+
+Added Vercel SPA rewrites and headers, a build-time public configuration guard, longer production read and health timeouts for cold starts and reloadable version/report selections. The previous Vite proxy masked an API health path difference. Direct production requests now use /api/health. No automatic mutation retries were added.
+
+Fresh isolated npm ci, TypeScript and production builds passed without the challenge folder. Invalid host and non-publishable key fixtures failed the hosted build as intended. The provider schema's own draft-04 self-check failed under services. Direct validation of this configuration reported zero instance errors. Provider acceptance remains untested.
+
+ESLint, Prettier, 19 Vitest and all 16 Chrome tests passed. Repeated three Chrome scenarios using the production bundle over two independent loopback HTTPS origins with a short-lived local certificate, real hosted sign-in, eight products, private previews, current and historical downloads, refresh and logout. The three are reruns. No external service was published.

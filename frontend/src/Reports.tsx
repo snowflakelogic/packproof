@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Files } from 'lucide-react'
@@ -96,8 +97,9 @@ export function Reports({
   printable: boolean
   locate: (s: Selection | undefined) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const [selection, select] = useState('')
+  const [params, setParams] = useSearchParams()
+  const open = params.has('report')
+  const selection = params.get('report')
   const index = useQuery<Snapshot[]>({
     queryKey: ['reports', version.id, current],
     queryFn: ({ signal }) => authorizedGet(path + '/reports', signal),
@@ -105,8 +107,9 @@ export function Reports({
     retry: false,
     networkMode: 'always',
   })
-  const chosen =
-    index.data?.find((s) => s.id === (selection || current)) ?? index.data?.[0]
+  const chosen = selection
+    ? index.data?.find((s) => s.id === selection)
+    : (index.data?.find((s) => s.id === current) ?? index.data?.[0])
   const report = useQuery<Saved>({
     queryKey: ['snapshot', version.id, chosen?.id],
     queryFn: ({ signal }) =>
@@ -123,7 +126,14 @@ export function Reports({
       <button
         className="flex w-full cursor-pointer items-center gap-2 text-left text-base font-semibold"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() =>
+          setParams(
+            open
+              ? { version: version.id }
+              : { version: version.id, report: current ?? '' },
+            { replace: true },
+          )
+        }
       >
         <Files size={18} />
         {open ? 'Close reports' : 'Check reports & CSV'}
@@ -154,7 +164,11 @@ export function Reports({
           ) : index.isPending ? (
             <p role="status">Loading reports…</p>
           ) : !chosen ? (
-            <p>No saved checks for this version.</p>
+            <p>
+              {selection
+                ? 'Selected check unavailable for this version. Close reports and reopen to view available checks.'
+                : 'No saved checks for this version.'}
+            </p>
           ) : (
             <>
               <label className="block font-semibold">
@@ -164,7 +178,10 @@ export function Reports({
                   value={chosen.id}
                   onChange={(e) => {
                     locate(undefined)
-                    select(e.target.value)
+                    setParams(
+                      { version: version.id, report: e.target.value },
+                      { replace: true },
+                    )
                   }}
                 >
                   {index.data.map((s) => (

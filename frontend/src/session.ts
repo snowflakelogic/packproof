@@ -82,7 +82,11 @@ async function authorizedResponse(
       Authorization: `Bearer ${token}`,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    // The first authenticated read can wake a sleeping free instance.
+    signal: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(!body && import.meta.env.PROD ? 90000 : 15000),
+    ]),
     cache: 'no-store',
     redirect: 'error',
   })
