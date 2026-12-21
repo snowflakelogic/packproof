@@ -111,6 +111,13 @@ def match(
     )
     if not ranked:
         return result
+    if not any(
+        r.raw
+        and (r.status == "extracted" or r.evidence)
+        and r.status not in ("unreadable", "conflicting")
+        for r in fields.get("product_name", [])
+    ):
+        return result
     top = ranked[0]
     exact = [c for c in ranked if c.title_similarity == 100]
     if len(exact) == 1:
